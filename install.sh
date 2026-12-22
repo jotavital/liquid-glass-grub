@@ -17,6 +17,7 @@ WALLPAPER=""
 RESOLUTION="1920x1080"
 ITEMS="4"
 LANG_CODE="pt"
+THEME_MODE="auto"
 THEME_PARENT_DIR=""
 UNINSTALL="false"
 SKIP_BUILD="false"
@@ -86,6 +87,7 @@ usage() {
     ${CYAN}--resolution WxH${RESET}   Theme resolution & GRUB_GFXMODE ${DIM}(default: 1920x1080)${RESET}
     ${CYAN}--items N${RESET}          Number of visible menu entries ${DIM}(default: 4)${RESET}
     ${CYAN}--lang pt|en${RESET}       UI text language ${DIM}(default: pt)${RESET}
+    ${CYAN}--theme MODE${RESET}       Contrast mode: auto, dark, light ${DIM}(default: auto)${RESET}
     ${CYAN}--theme-dir DIR${RESET}    GRUB themes parent directory ${DIM}(auto-detected)${RESET}
     ${CYAN}--skip-build${RESET}       Install prebuilt files from dist/liquid-glass
     ${CYAN}--uninstall${RESET}        Remove theme and clean up /etc/default/grub
@@ -129,6 +131,14 @@ while [[ $# -gt 0 ]]; do
                 exit 1
             fi
             LANG_CODE="$2"
+            shift 2
+            ;;
+        --theme)
+            if [[ $# -lt 2 ]]; then
+                err "Missing value for --theme"
+                exit 1
+            fi
+            THEME_MODE="$2"
             shift 2
             ;;
         --theme-dir)
@@ -326,6 +336,7 @@ DISPLAY_WALLPAPER="${WALLPAPER:-assets/wallpaper.png}"
 kv "Resolution" "$RESOLUTION"
 kv "Menu items" "$ITEMS"
 kv "UI language" "$LANG_CODE"
+kv "Theme mode" "$THEME_MODE"
 kv "Wallpaper" "$DISPLAY_WALLPAPER"
 kv "Target dir" "$DEST_DIR"
 
@@ -338,6 +349,7 @@ else
         --resolution "$RESOLUTION"
         --items "$ITEMS"
         --lang "$LANG_CODE"
+        --theme "$THEME_MODE"
         --output "$BUILD_DIR"
     )
 

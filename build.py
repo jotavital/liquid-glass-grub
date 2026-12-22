@@ -9,6 +9,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from src.fonts import find_system_fonts
 from src.glass import (
+    compute_region_luminance,
     prepare_wallpaper,
     render_keycap_pill,
     render_liquid_glass_panel,
@@ -117,9 +118,13 @@ def render_shortcuts_bar(
     layout: ThemeLayout,
     font_key: ImageFont.FreeTypeFont,
     font_hint: ImageFont.FreeTypeFont,
+    mode: str = "dark",
 ) -> Image.Image:
     """Render bottom shortcut hints with Liquid Glass keycaps and plain labels."""
     s = layout.scale
+    is_light = mode == "light"
+    key_ink = (20, 22, 36, 238) if is_light else (255, 255, 255, 240)
+    label_ink = (28, 30, 48, 200) if is_light else (226, 224, 248, 178)
     shortcuts = I18N[layout.lang]["shortcuts"]
 
     key_h = max(20, int(round(30 * s)))
@@ -167,6 +172,7 @@ def render_shortcuts_bar(
                 box=(kx, key_y, kw, key_h),
                 radius=key_r,
                 scale=s,
+                mode=mode,
             )
             key_boxes.append((key, kx, key_y, kw, key_h))
             kx += kw + key_gap
@@ -182,21 +188,21 @@ def render_shortcuts_bar(
     for key_boxes, label, label_x in group_positions:
         for key, kx, ky, kw, kh in key_boxes:
             if key == "↑":
-                draw_arrow_glyph(overlay, kx + kw / 2.0, ky + kh / 2.0, "up", scale=s)
+                draw_arrow_glyph(overlay, kx + kw / 2.0, ky + kh / 2.0, "up", scale=s, color=key_ink)
             elif key == "↓":
-                draw_arrow_glyph(overlay, kx + kw / 2.0, ky + kh / 2.0, "down", scale=s)
+                draw_arrow_glyph(overlay, kx + kw / 2.0, ky + kh / 2.0, "down", scale=s, color=key_ink)
             else:
                 bbox = font_key.getbbox(key)
                 tw = bbox[2] - bbox[0]
                 th = bbox[3] - bbox[1]
                 tx = kx + (kw - tw) / 2.0 - bbox[0]
                 ty = ky + (kh - th) / 2.0 - bbox[1]
-                draw.text((tx, ty), key, font=font_key, fill=(255, 255, 255, 238))
+                draw.text((tx, ty), key, font=font_key, fill=key_ink)
 
         l_bbox = font_hint.getbbox(label)
         lh = l_bbox[3] - l_bbox[1]
         ly = key_y + (key_h - lh) / 2.0 - l_bbox[1]
-        draw.text((label_x, ly), label, font=font_hint, fill=(226, 224, 248, 178))
+        draw.text((label_x, ly), label, font=font_hint, fill=label_ink)
 
     canvas.alpha_composite(overlay)
 
@@ -204,14 +210,16 @@ def render_shortcuts_bar(
 
 
 def build_background(
-    wallpaper_path: Path,
+    canvas: Image.Image,
     layout: ThemeLayout,
     font_regular: Path,
     font_semibold: Path,
+    card_mode: str = "dark",
+    shortcuts_mode: str = "dark",
 ) -> Image.Image:
     """Render the complete pre-baked Liquid Glass background.png."""
     s = layout.scale
-    canvas = prepare_wallpaper(wallpaper_path, layout.width, layout.height)
+    is_light = card_mode == "light"
 
     # Main Liquid Glass card
     canvas = render_liquid_glass_panel(
@@ -228,6 +236,7 @@ def build_background(
         shadow_dy=int(round(16 * s)),
         shadow_blur=max(6, int(round(30 * s))),
         stroke_width=max(1.0, 1.8 * s),
+        mode=card_mode,
     )
 
     # Bottom Liquid Glass countdown pill
@@ -245,6 +254,7 @@ def build_background(
         shadow_dy=int(round(10 * s)),
         shadow_blur=max(5, int(round(22 * s))),
         stroke_width=max(1.0, 1.6 * s),
+        mode=card_mode,
     )
 
     # Header text & subtle divider inside the main card
@@ -255,12 +265,15 @@ def build_background(
     font_key = ImageFont.truetype(str(font_semibold), layout.font_key_size)
     font_hint = ImageFont.truetype(str(font_regular), layout.font_hint_size)
 
+    header_fill = (24, 26, 42, 168) if is_light else (235, 232, 255, 152)
+    divider_fill = (20, 22, 38, 34) if is_light else (255, 255, 255, 28)
+
     draw_tracked_text(
         draw,
         (layout.card_x + layout.card_w / 2.0, layout.header_y),
         I18N[layout.lang]["header"],
         font_header,
-        fill=(235, 232, 255, 152),
+        fill=header_fill,
         tracking=2.4 * s,
         anchor_x="center",
     )
@@ -272,13 +285,19 @@ def build_background(
             layout.card_x + layout.card_w - layout.divider_pad_x,
             layout.divider_y,
         ),
-        fill=(255, 255, 255, 28),
+        fill=divider_fill,
         width=max(1, int(round(s))),
     )
     canvas.alpha_composite(overlay)
 
     # Bottom shortcuts bar with Liquid Glass keycaps
-    canvas = render_shortcuts_bar(canvas, layout, font_key=font_key, font_hint=font_hint)
+    canvas = render_shortcuts_bar(
+        canvas,
+        layout,
+        font_key=font_key,
+        font_hint=font_hint,
+        mode=shortcuts_mode,
+    )
 
     return canvas
 
@@ -289,11 +308,14 @@ def build_preview_image(
     icons_dir: Path,
     font_regular: Path,
     font_semibold: Path,
+    card_mode: str = "dark",
+    top_bar_mode: str = "dark",
 ) -> Image.Image:
     """Render a faithful 1:1 preview matching the exact theme.txt coordinates."""
     preview = background.copy()
     overlay = Image.new("RGBA", (layout.width, layout.height), (0, 0, 0, 0))
     draw = ImageDraw.Draw(overlay)
+    is_light = card_mode == "light"
 
     strings = I18N[layout.lang]
 
@@ -311,6 +333,10 @@ def build_preview_image(
 
     icon_pad_left = int(round(18 * layout.scale))
 
+    sel_text_color = (11, 12, 20, 255) if is_light else (255, 255, 255, 255)
+    item_text_color = (42, 44, 62, 224) if is_light else (220, 217, 242, 206)
+    status_color = (22, 24, 38, 240) if is_light else (236, 234, 253, 230)
+
     for idx, (label, icon_name) in enumerate(items):
         ry = layout.menu_y + idx * (layout.item_h + layout.item_gap)
         rx = layout.menu_x
@@ -322,6 +348,7 @@ def build_preview_image(
                 layout.item_h,
                 layout.sel_r,
                 scale=layout.scale,
+                mode=card_mode,
             )
             overlay.alpha_composite(sel_pill, (rx, ry))
 
@@ -343,7 +370,7 @@ def build_preview_image(
                 overlay.alpha_composite(icon, (rx + icon_pad_left, iy))
 
         cur_font = font_selected if is_selected else font_item
-        color = (255, 255, 255, 255) if is_selected else (220, 217, 242, 206)
+        color = sel_text_color if is_selected else item_text_color
         bbox = cur_font.getbbox(label)
         th = bbox[3] - bbox[1]
         tx = rx + icon_pad_left + layout.icon_size + layout.icon_space
@@ -357,18 +384,54 @@ def build_preview_image(
     sh = s_bbox[3] - s_bbox[1]
     sx = layout.pill_x + (layout.pill_w - sw) / 2.0 - s_bbox[0]
     sy = layout.pill_y + (layout.pill_h - sh) / 2.0 - s_bbox[1]
-    draw.text((sx, sy), status_text, font=font_status, fill=(236, 234, 253, 230))
+    draw.text((sx, sy), status_text, font=font_status, fill=status_color)
 
     # Full-width 3px hairline progress bar flush along the top edge (70% preview)
     bar_line_h = layout.top_bar_h
     fill_w = int(round(layout.width * 0.70))
-    draw.rectangle((0, 0, layout.width - 1, bar_line_h - 1), fill=(255, 255, 255, 36))
-    draw.rectangle((0, 0, fill_w - 1, bar_line_h - 1), fill=(240, 238, 255, 245))
-    draw.rectangle((0, bar_line_h, fill_w - 1, bar_line_h), fill=(210, 204, 255, 90))
+
+    if top_bar_mode == "light":
+        draw.rectangle((0, 0, layout.width - 1, bar_line_h - 1), fill=(18, 20, 36, 42))
+        draw.rectangle((0, 0, fill_w - 1, bar_line_h - 1), fill=(18, 20, 36, 215))
+        draw.rectangle((0, bar_line_h, fill_w - 1, bar_line_h), fill=(18, 20, 36, 68))
+    else:
+        draw.rectangle((0, 0, layout.width - 1, bar_line_h - 1), fill=(255, 255, 255, 36))
+        draw.rectangle((0, 0, fill_w - 1, bar_line_h - 1), fill=(240, 238, 255, 245))
+        draw.rectangle((0, bar_line_h, fill_w - 1, bar_line_h), fill=(210, 204, 255, 90))
 
     preview.alpha_composite(overlay)
 
     return preview
+
+
+def resolve_theme_modes(
+    wallpaper_img: Image.Image,
+    layout: ThemeLayout,
+    requested_theme: str,
+) -> tuple[str, str, str]:
+    """Resolve (card_mode, shortcuts_mode, top_bar_mode) from auto luminance or flag."""
+    if requested_theme in ("dark", "light"):
+        return requested_theme, requested_theme, requested_theme
+
+    threshold = 140.0
+    card_lum = compute_region_luminance(
+        wallpaper_img,
+        (layout.card_x, layout.card_y, layout.card_w, layout.card_h),
+    )
+    shortcuts_lum = compute_region_luminance(
+        wallpaper_img,
+        (0, max(0, layout.shortcuts_y - int(round(20 * layout.scale))), layout.width, int(round(80 * layout.scale))),
+    )
+    top_lum = compute_region_luminance(
+        wallpaper_img,
+        (0, 0, layout.width, max(8, int(round(24 * layout.scale)))),
+    )
+
+    card_mode = "light" if card_lum >= threshold else "dark"
+    shortcuts_mode = "light" if shortcuts_lum >= threshold else "dark"
+    top_mode = "light" if top_lum >= threshold else "dark"
+
+    return card_mode, shortcuts_mode, top_mode
 
 
 def build_theme(args: argparse.Namespace) -> None:
@@ -386,8 +449,23 @@ def build_theme(args: argparse.Namespace) -> None:
     layout = compute_layout(width=width, height=height, num_items=args.items, lang=args.lang)
     font_regular, font_semibold = find_system_fonts(args.font_regular, args.font_semibold)
 
+    # Resolve automatic Light/Dark contrast modes from the resized wallpaper
+    wallpaper_img = prepare_wallpaper(wallpaper, layout.width, layout.height)
+    card_mode, shortcuts_mode, top_bar_mode = resolve_theme_modes(
+        wallpaper_img,
+        layout,
+        args.theme,
+    )
+
     # 1. Pre-baked Liquid Glass background
-    background = build_background(wallpaper, layout, font_regular, font_semibold)
+    background = build_background(
+        wallpaper_img,
+        layout,
+        font_regular,
+        font_semibold,
+        card_mode=card_mode,
+        shortcuts_mode=shortcuts_mode,
+    )
     background.convert("RGB").save(out_dir / "background.png", format="PNG", optimize=True)
 
     # 2. 3-slice selection pill pixmaps (exact item_height)
@@ -396,6 +474,7 @@ def build_theme(args: argparse.Namespace) -> None:
         layout.item_h,
         layout.sel_r,
         scale=layout.scale,
+        mode=card_mode,
     )
     sel_w.save(out_dir / "select_bkg_w.png", format="PNG", optimize=True)
     sel_c.save(out_dir / "select_bkg_c.png", format="PNG", optimize=True)
@@ -417,19 +496,21 @@ def build_theme(args: argparse.Namespace) -> None:
     bar_c, hl_c = render_top_progress_slices(
         box_h=layout.top_bar_box_h,
         line_h=layout.top_bar_h,
+        mode=top_bar_mode,
     )
     bar_c.save(out_dir / "progress_bar_c.png", format="PNG", optimize=True)
     hl_c.save(out_dir / "progress_highlight_c.png", format="PNG", optimize=True)
 
-    # 4. Minimalist white icon set
-    generate_all_icons(icons_dir, size=layout.icon_size)
+    # 4. Minimalist icon set (white on dark glass, charcoal on light glass)
+    icon_color = (20, 22, 36, 255) if card_mode == "light" else (255, 255, 255, 255)
+    generate_all_icons(icons_dir, size=layout.icon_size, color=icon_color)
 
     # Remove any stale PF2 font files from earlier builds (GRUB uses its built-in default font)
     for stale_pf2 in out_dir.glob("*.pf2"):
         stale_pf2.unlink()
 
     # 5. Generate pixel-aligned theme.txt
-    theme_txt = generate_theme_txt(layout)
+    theme_txt = generate_theme_txt(layout, mode=card_mode)
     (out_dir / "theme.txt").write_text(theme_txt, encoding="utf-8")
 
     # 6. Optional 1:1 preview image
@@ -442,11 +523,17 @@ def build_theme(args: argparse.Namespace) -> None:
             icons_dir,
             font_regular,
             font_semibold,
+            card_mode=card_mode,
+            top_bar_mode=top_bar_mode,
         )
         preview.convert("RGB").save(preview_path, format="PNG", optimize=True)
         print(f"Preview gerado: {preview_path}")
 
-    print(f"Tema gerado em: {out_dir} ({width}x{height}, {args.items} itens, lang={args.lang})")
+    print(
+        f"Tema gerado em: {out_dir} "
+        f"({width}x{height}, {args.items} itens, lang={args.lang}, "
+        f"theme={args.theme} [card={card_mode}, shortcuts={shortcuts_mode}, bar={top_bar_mode}])"
+    )
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -474,6 +561,12 @@ def build_parser() -> argparse.ArgumentParser:
         choices=("pt", "en"),
         default="pt",
         help="Idioma dos textos da tela do GRUB (default: pt).",
+    )
+    parser.add_argument(
+        "--theme",
+        choices=("auto", "dark", "light"),
+        default="auto",
+        help="Modo de contraste do vidro/texto (default: auto).",
     )
     parser.add_argument(
         "--output",

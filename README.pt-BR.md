@@ -78,6 +78,7 @@ python3 build.py \
 | `--resolution` | `1920x1080` | Resolução nativa do monitor (`LARGURAxALTURA`) |
 | `--items` | `4` | Quantidade de itens no menu (ajusta a altura do card de vidro) |
 | `--lang` | `pt` | Idioma dos textos da tela (`pt` ou `en`) |
+| `--theme` | `auto` | Modo de contraste (`auto` detecta pela luminância do wallpaper, ou force `dark` / `light`) |
 | `--font-regular` | auto | Arquivo `.ttf` personalizado para os rótulos estáticos dos atalhos no `background.png` (`build.py`) |
 | `--font-semibold` | auto | Arquivo `.ttf` personalizado para o cabeçalho e teclas estáticas no `background.png` (`build.py`) |
 | `--preview` | — | Salva uma imagem PNG fiel 1:1 antes de instalar (`build.py`) |

@@ -7,6 +7,30 @@ from pathlib import Path
 from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter
 
 
+def compute_region_luminance(
+    img: Image.Image,
+    box: tuple[int, int, int, int],
+) -> float:
+    """Compute average perceptual luminance (0..255) inside a clamped box."""
+    x, y, w, h = box
+    left = max(0, min(x, img.width - 1))
+    top = max(0, min(y, img.height - 1))
+    right = max(left + 1, min(x + w, img.width))
+    bottom = max(top + 1, min(y + h, img.height))
+
+    crop = img.convert("RGB").crop((left, top, right, bottom))
+    # Downscale large regions for fast mean calculation
+    sample = crop.resize((64, 36), Image.Resampling.BILINEAR)
+    pixels = list(sample.getdata())
+
+    if not pixels:
+        return 0.0
+
+    total = sum(0.2126 * r + 0.7152 * g + 0.0722 * b for r, g, b in pixels)
+
+    return total / len(pixels)
+
+
 def prepare_wallpaper(path: Path, target_w: int, target_h: int) -> Image.Image:
     """Crop source wallpaper to target aspect ratio and resize with Lanczos."""
     source = Image.open(path).convert("RGBA")
@@ -277,10 +301,19 @@ def render_liquid_glass_panel(
     rim_min: int = 48,
     cols: int = 56,
     rows: int = 36,
+    mode: str = "dark",
 ) -> Image.Image:
     """Composite a pre-baked Liquid Glass panel with shadow, refraction, and specular rim."""
     x, y, w, h = box
     result = base_img.copy()
+    is_light = mode == "light"
+
+    if is_light:
+        shadow_alpha = min(shadow_alpha, 82)
+        tint_top = max(tint_top, 96)
+        tint_bottom = max(tint_bottom, 54)
+        rim_peak = max(rim_peak, 245)
+        rim_min = max(rim_min, 95)
 
     # 1. Soft ambient drop shadow
     if shadow_alpha > 0 and shadow_blur > 0:
@@ -291,7 +324,8 @@ def render_liquid_glass_panel(
             (0, 0, 0, 0),
         )
         s_mask = rounded_rect_mask(w, h, radius)
-        shadow_fill = Image.new("RGBA", (w, h), (6, 5, 18, shadow_alpha))
+        shadow_color = (24, 28, 48, shadow_alpha) if is_light else (6, 5, 18, shadow_alpha)
+        shadow_fill = Image.new("RGBA", (w, h), shadow_color)
         shadow_layer.paste(shadow_fill, (shadow_pad, shadow_pad + shadow_dy), s_mask)
         shadow_layer = shadow_layer.filter(ImageFilter.GaussianBlur(radius=shadow_blur))
 
@@ -304,7 +338,8 @@ def render_liquid_glass_panel(
     roi_right = x + w + pad
     roi_bottom = y + h + pad
 
-    roi = Image.new("RGBA", (roi_right - roi_left, roi_bottom - roi_top), (14, 14, 28, 255))
+    bg_fill = (232, 236, 244, 255) if is_light else (14, 14, 28, 255)
+    roi = Image.new("RGBA", (roi_right - roi_left, roi_bottom - roi_top), bg_fill)
     src_l = max(0, roi_left)
     src_t = max(0, roi_top)
     src_r = min(base_img.width, roi_right)
@@ -338,20 +373,21 @@ def render_liquid_glass_panel(
 
     # 5. Vibrant glass tint amplification
     glass_rgb = glass.convert("RGB")
-    glass_rgb = ImageEnhance.Color(glass_rgb).enhance(1.24)
+    glass_rgb = ImageEnhance.Color(glass_rgb).enhance(1.16 if is_light else 1.24)
     glass_rgb = ImageEnhance.Brightness(glass_rgb).enhance(1.10)
-    glass_rgb = ImageEnhance.Contrast(glass_rgb).enhance(1.04)
+    glass_rgb = ImageEnhance.Contrast(glass_rgb).enhance(1.02 if is_light else 1.04)
     glass = glass_rgb.convert("RGBA")
 
     # 6. Translucent sheen gradient & top highlight wash
-    sheen = build_vertical_sheen(w, h, top_alpha=tint_top, bottom_alpha=tint_bottom)
+    sheen_tint = (255, 255, 255) if is_light else (238, 235, 255)
+    sheen = build_vertical_sheen(w, h, top_alpha=tint_top, bottom_alpha=tint_bottom, tint_rgb=sheen_tint)
     glass.alpha_composite(sheen)
 
     top_glow_h = max(8, h // 4)
     top_glow = build_vertical_sheen(
         w,
         top_glow_h,
-        top_alpha=34,
+        top_alpha=46 if is_light else 34,
         bottom_alpha=0,
         tint_rgb=(255, 255, 255),
     )
@@ -391,6 +427,13 @@ def render_liquid_glass_panel(
     glass.alpha_composite(rim_inner)
     glass.alpha_composite(rim_outer)
 
+    # Subtle dark hairline around light glass keeps edge crisp against white/bright walls
+    if is_light:
+        edge_mask = rounded_rect_border_mask(w, h, radius, stroke_width=1.0, inset=0.0)
+        edge_line = Image.new("RGBA", (w, h), (18, 20, 34, 0))
+        edge_line.putalpha(edge_mask.point(lambda p: int(p * 0.16)))
+        glass.alpha_composite(edge_line)
+
     panel_mask = rounded_rect_mask(w, h, radius)
     glass.putalpha(panel_mask)
 
@@ -404,8 +447,11 @@ def render_keycap_pill(
     box: tuple[int, int, int, int],
     radius: int,
     scale: float = 1.0,
+    mode: str = "dark",
 ) -> Image.Image:
     """Render a mini Liquid Glass keycap pill directly onto the background."""
+    is_light = mode == "light"
+
     return render_liquid_glass_panel(
         base_img=base_img,
         box=box,
@@ -414,16 +460,17 @@ def render_keycap_pill(
         edge_width=max(5.0, 9.0 * scale),
         refract_strength=max(3.0, 5.5 * scale),
         chromatic_shift=max(0.8, 1.0 * scale),
-        tint_top=52,
-        tint_bottom=20,
-        shadow_alpha=125,
+        tint_top=110 if is_light else 52,
+        tint_bottom=64 if is_light else 20,
+        shadow_alpha=68 if is_light else 125,
         shadow_dy=max(2, int(round(4 * scale))),
         shadow_blur=max(5, int(round(8 * scale))),
         stroke_width=max(1.0, 1.25 * scale),
-        rim_peak=225,
-        rim_min=68,
+        rim_peak=245 if is_light else 225,
+        rim_min=95 if is_light else 68,
         cols=16,
         rows=12,
+        mode=mode,
     )
 
 
@@ -432,10 +479,48 @@ def render_selection_pill(
     h: int,
     radius: int,
     scale: float = 1.0,
+    mode: str = "dark",
 ) -> Image.Image:
     """Render a luminous translucent Liquid Glass pill for the selected boot item."""
     pill = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     pill_mask = rounded_rect_mask(w, h, radius)
+    is_light = mode == "light"
+
+    if is_light:
+        fill = build_vertical_sheen(
+            w,
+            h,
+            top_alpha=34,
+            bottom_alpha=18,
+            tint_rgb=(18, 20, 36),
+        )
+        fill.putalpha(ImageChops.multiply(fill.getchannel("A"), pill_mask))
+        pill.alpha_composite(fill)
+
+        top_band = build_vertical_sheen(
+            w,
+            max(6, h // 2),
+            top_alpha=24,
+            bottom_alpha=0,
+            tint_rgb=(255, 255, 255),
+        )
+        band_layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        band_layer.alpha_composite(top_band, (0, 0))
+        band_layer.putalpha(ImageChops.multiply(band_layer.getchannel("A"), pill_mask))
+        pill.alpha_composite(band_layer)
+
+        border_mask = rounded_rect_border_mask(
+            w,
+            h,
+            radius,
+            stroke_width=max(1.1, 1.4 * scale),
+            inset=0.0,
+        )
+        dark_rim = Image.new("RGBA", (w, h), (18, 20, 36, 0))
+        dark_rim.putalpha(border_mask.point(lambda p: int(p * 0.20)))
+        pill.alpha_composite(dark_rim)
+
+        return pill
 
     fill = build_vertical_sheen(
         w,
@@ -491,11 +576,12 @@ def render_selection_slices(
     h: int,
     radius: int,
     scale: float = 1.0,
+    mode: str = "dark",
 ) -> tuple[Image.Image, Image.Image, Image.Image]:
     """Generate 3-slice horizontal pixmaps (w, c, e) at exact item_height."""
     slice_w = max(radius + 6, int(round(26 * scale)))
     full_w = max(w, slice_w * 2 + 16)
-    pill = render_selection_pill(full_w, h, radius, scale=scale)
+    pill = render_selection_pill(full_w, h, radius, scale=scale, mode=mode)
 
     west = pill.crop((0, 0, slice_w, h))
     mid_x = full_w // 2
@@ -508,6 +594,7 @@ def render_selection_slices(
 def render_top_progress_slices(
     box_h: int = 24,
     line_h: int = 3,
+    mode: str = "dark",
 ) -> tuple[Image.Image, Image.Image]:
     """Generate top-aligned hairline slices inside a 24px-tall GRUB 2 progress_bar box.
 
@@ -516,17 +603,19 @@ def render_top_progress_slices(
     """
     box_w = 4
     visible_h = max(1, min(line_h, box_h))
+    is_light = mode == "light"
+
+    track_color = (18, 20, 36, 42) if is_light else (255, 255, 255, 36)
+    hl_color = (18, 20, 36, 215) if is_light else (240, 238, 255, 245)
+    glow_color = (18, 20, 36, 68) if is_light else (210, 204, 255, 90)
 
     track = Image.new("RGBA", (box_w, box_h), (0, 0, 0, 0))
-    track_line = Image.new("RGBA", (box_w, visible_h), (255, 255, 255, 36))
-    track.paste(track_line, (0, 0))
+    track.paste(Image.new("RGBA", (box_w, visible_h), track_color), (0, 0))
 
     highlight = Image.new("RGBA", (box_w, box_h), (0, 0, 0, 0))
-    hl_line = Image.new("RGBA", (box_w, visible_h), (240, 238, 255, 245))
-    highlight.paste(hl_line, (0, 0))
+    highlight.paste(Image.new("RGBA", (box_w, visible_h), hl_color), (0, 0))
 
     if visible_h < box_h:
-        glow_row = Image.new("RGBA", (box_w, 1), (210, 204, 255, 90))
-        highlight.paste(glow_row, (0, visible_h))
+        highlight.paste(Image.new("RGBA", (box_w, 1), glow_color), (0, visible_h))
 
     return track, highlight

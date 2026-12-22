@@ -6,7 +6,7 @@ _liquid_glass_install() {
     cur="${COMP_WORDS[COMP_CWORD]}"
     prev="${COMP_WORDS[COMP_CWORD-1]}"
 
-    opts="--wallpaper --resolution --items --lang --theme-dir --skip-build --uninstall --help -h"
+    opts="--wallpaper --resolution --items --lang --theme --theme-dir --skip-build --uninstall --help -h"
 
     case "$prev" in
         --wallpaper)
@@ -27,6 +27,10 @@ _liquid_glass_install() {
             ;;
         --lang)
             COMPREPLY=( $(compgen -W "pt en" -- "$cur") )
+            return 0
+            ;;
+        --theme)
+            COMPREPLY=( $(compgen -W "auto dark light" -- "$cur") )
             return 0
             ;;
     esac
@@ -57,7 +61,7 @@ _liquid_glass_build() {
     cur="${COMP_WORDS[COMP_CWORD]}"
     prev="${COMP_WORDS[COMP_CWORD-1]}"
 
-    opts="--wallpaper --resolution --items --lang --output --preview --font-regular --font-semibold --help -h"
+    opts="--wallpaper --resolution --items --lang --theme --output --preview --font-regular --font-semibold --help -h"
 
     case "$prev" in
         --wallpaper|--preview|--font-regular|--font-semibold)
@@ -78,6 +82,10 @@ _liquid_glass_build() {
             ;;
         --lang)
             COMPREPLY=( $(compgen -W "pt en" -- "$cur") )
+            return 0
+            ;;
+        --theme)
+            COMPREPLY=( $(compgen -W "auto dark light" -- "$cur") )
             return 0
             ;;
     esac

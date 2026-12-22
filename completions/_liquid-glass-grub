@@ -8,6 +8,7 @@ _liquid_glass_grub() {
                 '--resolution[Theme resolution and GRUB_GFXMODE]:resolution:(1920x1080 2560x1440 3840x2160 1280x720)' \
                 '--items[Number of visible menu entries]:count:(2 3 4 5 6)' \
                 '--lang[UI text language]:language:(pt en)' \
+                '--theme[Glass and text contrast mode]:mode:(auto dark light)' \
                 '--theme-dir[GRUB themes parent directory]:directory:_files -/' \
                 '--skip-build[Install prebuilt files from dist/liquid-glass]' \
                 '--uninstall[Remove theme and clean up /etc/default/grub]' \
@@ -27,6 +28,7 @@ _liquid_glass_grub() {
                 '--resolution[Target resolution]:resolution:(1920x1080 2560x1440 3840x2160 1280x720)' \
                 '--items[Number of visible menu entries]:count:(2 3 4 5 6)' \
                 '--lang[UI text language]:language:(pt en)' \
+                '--theme[Glass and text contrast mode]:mode:(auto dark light)' \
                 '--output[Output theme directory]:directory:_files -/' \
                 '--preview[Optional 1:1 preview PNG path]:output file:_files' \
                 '--font-regular[Custom TTF for static shortcut labels]:font file:_files' \

@@ -227,17 +227,28 @@ def _center_offset(pos: int, total: int) -> str:
     return f"50%{delta}"
 
 
-def generate_theme_txt(layout: ThemeLayout) -> str:
+def generate_theme_txt(layout: ThemeLayout, mode: str = "dark") -> str:
     """Emit GRUB 2.12 theme.txt aligned pixel-for-pixel with background.png."""
     strings = I18N[layout.lang]
     countdown_text = strings["countdown"]
 
+    if mode == "light":
+        desktop_color = "#ECEEF4"
+        item_color = "#2A2C3E"
+        selected_item_color = "#0B0C14"
+        label_color = "#161826"
+    else:
+        desktop_color = "#090913"
+        item_color = "#DCD9F2"
+        selected_item_color = "#FFFFFF"
+        label_color = "#ECEAFD"
+
     return f"""# Liquid Glass GRUB 2 Theme
-# Generated for {layout.width}x{layout.height} ({layout.num_items} items, lang={layout.lang})
+# Generated for {layout.width}x{layout.height} ({layout.num_items} items, lang={layout.lang}, theme={mode})
 
 title-text: ""
 desktop-image: "background.png"
-desktop-color: "#090913"
+desktop-color: "{desktop_color}"
 terminal-left: "0"
 terminal-top: "0"
 terminal-width: "100%"
@@ -250,8 +261,8 @@ terminal-border: "0"
     top = {_center_offset(layout.menu_y, layout.height)}
     width = {layout.menu_w}
     height = {layout.menu_h}
-    item_color = "#DCD9F2"
-    selected_item_color = "#FFFFFF"
+    item_color = "{item_color}"
+    selected_item_color = "{selected_item_color}"
     item_height = {layout.item_h}
     item_padding = 0
     item_spacing = {layout.item_gap}
@@ -270,7 +281,7 @@ terminal-border: "0"
     width = {layout.label_w}
     height = {layout.label_h}
     align = "center"
-    color = "#ECEAFD"
+    color = "{label_color}"
     text = "{countdown_text}"
 }}
 

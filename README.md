@@ -78,6 +78,7 @@ python3 build.py \
 | `--resolution` | `1920x1080` | Native display resolution (`WIDTHxHEIGHT`) |
 | `--items` | `4` | Visible boot menu entries (dynamically sizes the glass card) |
 | `--lang` | `pt` | UI copy language (`pt` or `en`) |
+| `--theme` | `auto` | Contrast mode (`auto` detects from wallpaper luminance, or force `dark` / `light`) |
 | `--font-regular` | auto | Custom `.ttf` file for static shortcut labels on `background.png` (`build.py`) |
 | `--font-semibold` | auto | Custom `.ttf` file for static header and keycaps on `background.png` (`build.py`) |
 | `--preview` | — | Save a 1:1 PNG preview before installing (`build.py`) |

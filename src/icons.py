@@ -279,14 +279,26 @@ ICON_GENERATORS = {
 }
 
 
-def generate_all_icons(out_dir: Path, size: int = 32) -> list[Path]:
-    """Generate the full minimalist white icon set in out_dir."""
+def generate_all_icons(
+    out_dir: Path,
+    size: int = 32,
+    color: tuple[int, int, int, int] = WHITE,
+) -> list[Path]:
+    """Generate the full minimalist icon set in out_dir with the given RGBA ink color."""
     out_dir.mkdir(parents=True, exist_ok=True)
     generated: list[Path] = []
+    recolor = color[:3] != WHITE[:3]
 
     for name, fn in ICON_GENERATORS.items():
         path = out_dir / f"{name}.png"
         icon = fn(size)
+
+        if recolor:
+            alpha = icon.getchannel("A")
+            tinted = Image.new("RGBA", icon.size, (*color[:3], 0))
+            tinted.putalpha(alpha)
+            icon = tinted
+
         icon.save(path, format="PNG", optimize=True)
         generated.append(path)
 

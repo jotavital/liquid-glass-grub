@@ -37,6 +37,7 @@ python3 build.py \
   --resolution <WIDTHxHEIGHT> \
   --items <ITEM_COUNT> \
   --lang <en|pt> \
+  --theme auto \
   --output dist/liquid-glass \
   --preview preview_local.png
 ```
