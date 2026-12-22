@@ -78,8 +78,8 @@ python3 build.py \
 | `--resolution` | `1920x1080` | Native display resolution (`WIDTHxHEIGHT`) |
 | `--items` | `4` | Visible boot menu entries (dynamically sizes the glass card) |
 | `--lang` | `pt` | UI copy language (`pt` or `en`) |
-| `--font-regular` | auto | Custom `.ttf` file for regular text (`build.py`) |
-| `--font-semibold` | auto | Custom `.ttf` file for the selected item (`build.py`) |
+| `--font-regular` | auto | Custom `.ttf` file for static shortcut labels on `background.png` (`build.py`) |
+| `--font-semibold` | auto | Custom `.ttf` file for static header and keycaps on `background.png` (`build.py`) |
 | `--preview` | — | Save a 1:1 PNG preview before installing (`build.py`) |
 | `--skip-build` | — | Install prebuilt output from `dist/liquid-glass` (`install.sh`) |
 

@@ -4,6 +4,14 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 THEME_NAME="liquid-glass"
 GRUB_DEFAULT_FILE="/etc/default/grub"
+COMPLETION_SRC="${SCRIPT_DIR}/completions/liquid-glass-grub.bash"
+COMPLETION_DEST="/etc/bash_completion.d/liquid-glass-grub"
+ZSH_COMPLETION_SRC="${SCRIPT_DIR}/completions/_liquid-glass-grub"
+ZSH_COMPLETION_CANDIDATES=(
+    "/usr/share/zsh/vendor-completions"
+    "/usr/local/share/zsh/site-functions"
+    "/usr/share/zsh/site-functions"
+)
 
 WALLPAPER=""
 RESOLUTION="1920x1080"
@@ -171,6 +179,28 @@ detect_theme_dir() {
     fi
 }
 
+detect_zsh_completion_dir() {
+    for candidate in "${ZSH_COMPLETION_CANDIDATES[@]}"; do
+        if [[ -d "$candidate" ]]; then
+            echo "$candidate"
+            return
+        fi
+    done
+}
+
+clear_zsh_compdump() {
+    if [[ -z "${SUDO_USER:-}" ]]; then
+        return
+    fi
+
+    local user_home
+    user_home="$(getent passwd "$SUDO_USER" | cut -d: -f6 || true)"
+
+    if [[ -n "$user_home" ]]; then
+        rm -f "$user_home"/.zcompdump* "$user_home"/.oh-my-zsh/cache/.zcompdump*
+    fi
+}
+
 run_grub_update() {
     local tmp_log
     tmp_log="$(mktemp)"
@@ -260,6 +290,19 @@ if [[ "$UNINSTALL" == "true" ]]; then
         info "Theme directory not found (already removed)"
     fi
 
+    if [[ -f "$COMPLETION_DEST" ]]; then
+        rm -f "$COMPLETION_DEST"
+        ok "Removed Bash tab-completion"
+    fi
+
+    for candidate in "${ZSH_COMPLETION_CANDIDATES[@]}"; do
+        if [[ -f "${candidate}/_liquid-glass-grub" ]]; then
+            rm -f "${candidate}/_liquid-glass-grub"
+            ok "Removed Zsh tab-completion (${candidate}/_liquid-glass-grub)"
+        fi
+    done
+    clear_zsh_compdump
+
     step "2/3" "Cleaning /etc/default/grub"
     if [[ -f "$GRUB_DEFAULT_FILE" ]]; then
         cp "$GRUB_DEFAULT_FILE" "$BACKUP_FILE"
@@ -321,6 +364,27 @@ mkdir -p "$DEST_DIR"
 rm -rf "${DEST_DIR:?}/"*
 cp -r "${BUILD_DIR}/." "$DEST_DIR/"
 ok "Copied theme to $DEST_DIR"
+
+if [[ -f "$COMPLETION_SRC" && -d /etc/bash_completion.d ]]; then
+    cp "$COMPLETION_SRC" "$COMPLETION_DEST"
+    chmod 644 "$COMPLETION_DEST"
+    ok "Installed Bash tab-completion ($COMPLETION_DEST)"
+fi
+
+ZSH_COMPLETION_DIR="$(detect_zsh_completion_dir || true)"
+if [[ -f "$ZSH_COMPLETION_SRC" && -n "$ZSH_COMPLETION_DIR" ]]; then
+    ZSH_COMPLETION_DEST="${ZSH_COMPLETION_DIR}/_liquid-glass-grub"
+    cp "$ZSH_COMPLETION_SRC" "$ZSH_COMPLETION_DEST"
+    chmod 644 "$ZSH_COMPLETION_DEST"
+
+    # Remove stale copy from /usr/share/zsh/site-functions if installed to a different dir
+    if [[ "$ZSH_COMPLETION_DEST" != "/usr/share/zsh/site-functions/_liquid-glass-grub" && -f "/usr/share/zsh/site-functions/_liquid-glass-grub" ]]; then
+        rm -f "/usr/share/zsh/site-functions/_liquid-glass-grub"
+    fi
+
+    clear_zsh_compdump
+    ok "Installed Zsh tab-completion ($ZSH_COMPLETION_DEST)"
+fi
 
 step "3/4" "Updating /etc/default/grub"
 cp "$GRUB_DEFAULT_FILE" "$BACKUP_FILE"

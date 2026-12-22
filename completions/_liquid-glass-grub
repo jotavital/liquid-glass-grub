@@ -1,0 +1,39 @@
+#compdef ./install.sh install.sh ./scripts/setup-entries.sh setup-entries.sh ./build.py build.py
+
+_liquid_glass_grub() {
+    case "${service:t}" in
+        install.sh)
+            _arguments \
+                '--wallpaper[Custom background image]:image file:_files' \
+                '--resolution[Theme resolution and GRUB_GFXMODE]:resolution:(1920x1080 2560x1440 3840x2160 1280x720)' \
+                '--items[Number of visible menu entries]:count:(2 3 4 5 6)' \
+                '--lang[UI text language]:language:(pt en)' \
+                '--theme-dir[GRUB themes parent directory]:directory:_files -/' \
+                '--skip-build[Install prebuilt files from dist/liquid-glass]' \
+                '--uninstall[Remove theme and clean up /etc/default/grub]' \
+                '(-h --help)'{-h,--help}'[Show help message]'
+            ;;
+        setup-entries.sh)
+            _arguments \
+                '--windows-label[Custom label for Windows]:label:' \
+                '--bios-label[Custom label for firmware]:label:' \
+                '--dry-run[Preview changes without modifying any files]' \
+                '--undo[Restore 40_custom, 10_linux, and re-enable defaults]' \
+                '(-h --help)'{-h,--help}'[Show help message]'
+            ;;
+        build.py)
+            _arguments \
+                '--wallpaper[Custom background image]:image file:_files' \
+                '--resolution[Target resolution]:resolution:(1920x1080 2560x1440 3840x2160 1280x720)' \
+                '--items[Number of visible menu entries]:count:(2 3 4 5 6)' \
+                '--lang[UI text language]:language:(pt en)' \
+                '--output[Output theme directory]:directory:_files -/' \
+                '--preview[Optional 1:1 preview PNG path]:output file:_files' \
+                '--font-regular[Custom TTF for static shortcut labels]:font file:_files' \
+                '--font-semibold[Custom TTF for static header and keycaps]:font file:_files' \
+                '(-h --help)'{-h,--help}'[Show help message]'
+            ;;
+    esac
+}
+
+_liquid_glass_grub "$@"
