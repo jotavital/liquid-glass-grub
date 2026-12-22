@@ -265,6 +265,8 @@ ICON_GENERATORS = {
     "uefi": draw_efi,
     "bios": draw_efi,
     "settings": draw_settings,
+    "submenu": draw_settings,
+    "unknown": draw_settings,
     "recovery": draw_recovery,
     "ubuntu": draw_ubuntu,
     "debian": draw_debian,

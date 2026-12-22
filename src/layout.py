@@ -17,7 +17,7 @@ I18N: dict[str, dict] = {
         ],
         "sample_items_4": [
             ("Zorin OS", "zorin"),
-            ("Opções avançadas para Zorin OS", None),
+            ("Opções avançadas para Zorin OS", "settings"),
             ("Windows 11", "windows"),
             ("BIOS", "efi"),
         ],
@@ -42,7 +42,7 @@ I18N: dict[str, dict] = {
         ],
         "sample_items_4": [
             ("Zorin OS", "zorin"),
-            ("Advanced options for Zorin OS", None),
+            ("Advanced options for Zorin OS", "settings"),
             ("Windows 11", "windows"),
             ("BIOS", "efi"),
         ],

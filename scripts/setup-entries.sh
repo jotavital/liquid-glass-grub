@@ -3,6 +3,7 @@ set -euo pipefail
 
 GRUB_CFG="/boot/grub/grub.cfg"
 GRUB_DEFAULT_FILE="/etc/default/grub"
+LINUX_10_FILE="/etc/grub.d/10_linux"
 CUSTOM_FILE="/etc/grub.d/40_custom"
 OS_PROBER_FILE="/etc/grub.d/30_os-prober"
 UEFI_FILE="/etc/grub.d/30_uefi-firmware"
@@ -23,6 +24,7 @@ Uso: sudo ./scripts/setup-entries.sh [opções]
 Renomeia com segurança as entradas UEFI usando /etc/grub.d/40_custom:
   - Windows Boot Manager -> "Windows 11" (--class windows)
   - UEFI Firmware Settings -> "BIOS" (--class efi)
+Adiciona --class submenu em /etc/grub.d/10_linux para exibir o ícone em Opções avançadas.
 Ajusta GRUB_TIMEOUT_STYLE=menu e define Windows 11 como padrão (GRUB_DEFAULT=<índice>).
 
 Opções:
@@ -96,6 +98,46 @@ path.write_text(text, encoding="utf-8")
 PY
 }
 
+patch_submenu_class() {
+    local file="$1"
+    python3 - "$file" <<'PY'
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+target = r"\$menuentry_id_option 'gnulinux-advanced-"
+patched = r"--class submenu \$menuentry_id_option 'gnulinux-advanced-"
+text = path.read_text(encoding="utf-8")
+
+if patched in text:
+    sys.exit(0)
+
+if target not in text:
+    print(f"Aviso: linha de submenu não encontrada em {path}", file=sys.stderr)
+    sys.exit(0)
+
+path.write_text(text.replace(target, patched, 1), encoding="utf-8")
+PY
+}
+
+unpatch_submenu_class() {
+    local file="$1"
+    python3 - "$file" <<'PY'
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+target = r"\$menuentry_id_option 'gnulinux-advanced-"
+patched = r"--class submenu \$menuentry_id_option 'gnulinux-advanced-"
+text = path.read_text(encoding="utf-8")
+
+if patched not in text:
+    sys.exit(0)
+
+path.write_text(text.replace(patched, target, 1), encoding="utf-8")
+PY
+}
+
 extract_windows_body() {
     python3 - "$GRUB_CFG" <<'PY'
 import re
@@ -127,6 +169,10 @@ if [[ "$UNDO" == "true" ]]; then
 
     if [[ -f "$CUSTOM_FILE" ]]; then
         strip_managed_block "$CUSTOM_FILE"
+    fi
+
+    if [[ -f "$LINUX_10_FILE" ]]; then
+        unpatch_submenu_class "$LINUX_10_FILE"
     fi
 
     [[ -f "$OS_PROBER_FILE" ]] && chmod +x "$OS_PROBER_FILE"
@@ -172,6 +218,7 @@ if [[ "$DRY_RUN" == "true" ]]; then
     echo "$NEW_BLOCK"
     echo ""
     echo "=== [DRY-RUN] Permissões e chaves alteradas ==="
+    echo "Adicionar '--class submenu' na linha de submenu em $LINUX_10_FILE (ícone de Opções avançadas)"
     echo "chmod -x $OS_PROBER_FILE $UEFI_FILE"
     echo "GRUB_TIMEOUT_STYLE=menu"
     echo "GRUB_DEFAULT=<índice exato de '${WINDOWS_LABEL}'>"
@@ -182,7 +229,12 @@ mkdir -p "$BACKUP_DIR"
 STAMP="$(date +%Y%m%d-%H%M%S)"
 cp "$CUSTOM_FILE" "${BACKUP_DIR}/40_custom.bak.${STAMP}"
 cp "$GRUB_DEFAULT_FILE" "${BACKUP_DIR}/grub.bak.${STAMP}"
+[[ -f "$LINUX_10_FILE" ]] && cp "$LINUX_10_FILE" "${BACKUP_DIR}/10_linux.bak.${STAMP}"
 echo "Backups salvos em: $BACKUP_DIR"
+
+if [[ -f "$LINUX_10_FILE" ]]; then
+    patch_submenu_class "$LINUX_10_FILE"
+fi
 
 strip_managed_block "$CUSTOM_FILE"
 printf "\n%s\n" "$NEW_BLOCK" >> "$CUSTOM_FILE"

@@ -1,71 +1,69 @@
-# Guia de Instalação para Agentes de IA (CLI)
+# AI CLI Agent Installation Guide
 
-Este arquivo instrui agentes de IA (Claude Code, Antigravity/AGY, Codex ou similares) a gerar e instalar o **liquid-glass-grub** de forma segura e determinística no PC do usuário.
+This file guides AI CLI agents (Claude Code, Antigravity/AGY, Codex, or similar) through building and installing **liquid-glass-grub** safely on a user's machine.
 
-## Regras de segurança
+## Safety Rules
 
-- **Nunca** execute `sudo`, modifique `/etc/default/grub` ou `/etc/grub.d/*` sem aprovação explícita do usuário.
-- **Nunca** edite `/etc/grub.d/10_linux` ou `/boot/grub/grub.cfg` diretamente.
-- Sempre gere uma prévia PNG antes de sugerir a instalação.
-- Nunca chute o UUID da partição EFI do Windows — use sempre `scripts/setup-entries.sh`.
+- **Never** run `sudo` or modify `/etc/default/grub` or `/etc/grub.d/*` without explicit user approval.
+- **Never** edit `/boot/grub/grub.cfg` directly.
+- Always generate a PNG preview and get visual confirmation before recommending installation.
+- Never guess the Windows EFI partition UUID — always use `scripts/setup-entries.sh`.
 
-## Passo 1 — Inspecionar o ambiente do usuário
-
-Execute em modo leitura:
+## Step 1 — Inspect the Environment (Read-Only)
 
 ```bash
 python3 -c "import PIL; print('Pillow OK')"
 command -v grub-mkfont || command -v grub2-mkfont
 ls -d /usr/share/grub/themes /boot/grub/themes /boot/grub2/themes 2>/dev/null
-cat /etc/default/grub | grep -E '^(#)?GRUB_(DEFAULT|TIMEOUT|TIMEOUT_STYLE|GFXMODE|THEME)='
+grep -E '^(#)?GRUB_(DEFAULT|TIMEOUT|TIMEOUT_STYLE|GFXMODE|THEME)=' /etc/default/grub
 ```
 
-Descubra também:
-1. A resolução nativa do monitor (pergunte se não conseguir detectar via `xrandr`/`wlr-randr`).
-2. Quantos itens de primeiro nível aparecem no GRUB (padrão seguro: `4`). Se `sudo` estiver disponível com permissão do usuário, conte com:
+Gather from the environment or ask the user:
+1. Native display resolution (use `xrandr` / `wlr-randr` if available, otherwise ask).
+2. Number of top-level GRUB entries (safe default: `4`). If authorized to use `sudo`:
    `sudo grep -E "^menuentry |^submenu " /boot/grub/grub.cfg | wc -l`
-3. Se o usuário quer usar o wallpaper padrão (`assets/wallpaper.png`) ou uma imagem própria.
-4. O idioma desejado (`pt` ou `en`).
+3. Whether to use the bundled `assets/wallpaper.png` or a custom image path.
+4. Preferred UI language (`en` or `pt`).
 
-Se faltar `Pillow` ou `grub-mkfont`, informe o comando adequado para a distro:
+If `Pillow` or `grub-mkfont` is missing, suggest the distro package command:
 - Debian / Ubuntu / Zorin: `sudo apt install python3-pil grub-common`
 - Fedora: `sudo dnf install python3-pillow grub2-tools`
 - Arch: `sudo pacman -S python-pillow grub`
 
-## Passo 2 — Gerar o tema e a prévia (sem `sudo`)
+## Step 2 — Build Theme & Preview (No `sudo`)
 
 ```bash
 python3 build.py \
-  --wallpaper <CAMINHO_DO_WALLPAPER> \
-  --resolution <LARGURAxALTURA> \
-  --items <N_ITENS> \
-  --lang <pt|en> \
+  --wallpaper <WALLPAPER_PATH> \
+  --resolution <WIDTHxHEIGHT> \
+  --items <ITEM_COUNT> \
+  --lang <en|pt> \
   --output dist/liquid-glass \
   --preview preview_local.png
 ```
 
-Valide antes de prosseguir:
-- `dist/liquid-glass/theme.txt`, `background.png`, `select_bkg_{w,c,e}.png`, `progress_bar_{w,c,e}.png`, `progress_highlight_{w,c,e}.png`, `icons/*.png` e `*.pf2` existem.
-- Mostre `preview_local.png` ao usuário (ou indique o caminho) e peça aprovação visual.
+Verify before continuing:
+- `dist/liquid-glass/` contains `theme.txt`, `background.png`, `select_bkg_{w,c,e}.png`, `progress_bar_{w,c,e}.png`, `progress_highlight_{w,c,e}.png`, `icons/*.png`, and `*.pf2`.
+- Show `preview_local.png` (or share its path) and wait for the user's approval.
 
-## Passo 3 — Instalação (com aprovação do usuário)
+## Step 3 — Install (After User Approval)
 
-Como a instalação exige `sudo`, peça ao usuário para rodar (ou execute somente se autorizado):
+Ask the user to run (or run only when explicitly authorized):
 
 ```bash
-sudo ./install.sh --skip-build --resolution <LARGURAxALTURA>
+sudo ./install.sh --skip-build --resolution <WIDTHxHEIGHT>
 ```
 
-Se o usuário quiser renomear entradas UEFI (ex.: `Windows Boot Manager` → `Windows 11` e `UEFI Firmware Settings` → `BIOS`), recomende sempre rodar primeiro em modo simulação:
+If the user also wants to rename UEFI dual-boot entries (e.g., `Windows Boot Manager` → `Windows 11`, `UEFI Firmware Settings` → `BIOS`) and add the icon to `Advanced options`, always preview first with `--dry-run`:
 
 ```bash
 sudo ./scripts/setup-entries.sh --dry-run
 sudo ./scripts/setup-entries.sh
 ```
 
-## Passo 4 — Verificação final e rollback
+## Step 4 — Verify & Share Rollback Commands
 
-- Confirme que `GRUB_THEME` aponta para `.../liquid-glass/theme.txt` e `GRUB_GFXMODE=<LARGURAxALTURA>,auto` em `/etc/default/grub`.
-- Informe como reverter caso necessário:
-  - Tema: `sudo ./install.sh --uninstall`
-  - Entradas customizadas: `sudo ./scripts/setup-entries.sh --undo`
+- Confirm `GRUB_THEME` points to `.../liquid-glass/theme.txt` and `GRUB_GFXMODE=<WIDTHxHEIGHT>,auto` in `/etc/default/grub`.
+- Remind the user how to revert cleanly if needed:
+  - Theme: `sudo ./install.sh --uninstall`
+  - Custom entries & submenu class patch: `sudo ./scripts/setup-entries.sh --undo`

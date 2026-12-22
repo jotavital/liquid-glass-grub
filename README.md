@@ -1,18 +1,20 @@
+**English** · [Português (BR)](README.pt-BR.md)
+
 # liquid-glass-grub
 
-Tema **GRUB 2** inspirado no visual **Liquid Glass (iOS 26)** — com refração óptica nas bordas, dispersão cromática sutil, blur fosco, reflexo especular Fresnel, ícones minimalistas brancos e teclas de atalho em mini-pílulas de vidro.
+A **GRUB 2** theme inspired by **iOS 26 Liquid Glass** — featuring optical edge refraction, subtle chromatic dispersion, frosted blur, Fresnel specular highlights, minimalist white icons, and Liquid Glass shortcut keycaps.
 
-Como o motor gráfico do GRUB não possui shaders nem blur em tempo real, este projeto inclui um **gerador em Python (Pillow puro)** que pré-renderiza a óptica do vidro diretamente sobre **qualquer wallpaper e resolução** da sua escolha, garantindo alinhamento pixel a pixel com o `theme.txt`.
+Because GRUB has no GPU shaders or real-time blur, this repository ships a **pure-Python generator (Pillow only, no NumPy)** that pre-bakes the glass optics directly onto **any wallpaper and resolution**, keeping `theme.txt` pixel-aligned.
 
-![Preview do tema liquid-glass-grub](assets/preview.png)
+![liquid-glass-grub preview](assets/preview-en.png)
 
-## Requisitos
+## Requirements
 
-- Linux com **GRUB 2** (Ubuntu, Zorin OS, Debian, Fedora, Arch, etc.)
-- `python3` + **Pillow** (`python3-pil` / `pip install pillow`)
-- `grub-mkfont` (normalmente já instalado em `grub-common` ou `grub2-tools`)
+- Linux with **GRUB 2** (Ubuntu, Zorin OS, Debian, Fedora, Arch, etc.)
+- `python3` + **Pillow** (`python3-pil` / `python-pillow` / `pip install pillow`)
+- `grub-mkfont` (included in `grub-common` or `grub2-tools`)
 
-## Instalação rápida
+## Quick Install
 
 ```bash
 git clone https://github.com/jotavital/liquid-glass-grub.git
@@ -20,88 +22,88 @@ cd liquid-glass-grub
 sudo ./install.sh
 ```
 
-O instalador:
-1. Gera o tema na resolução configurada (padrão `1920x1080`, `4` itens, `pt`).
-2. Faz backup datado de `/etc/default/grub`.
-3. Instala os arquivos em `/usr/share/grub/themes/liquid-glass/` (ou `/boot/grub/themes` / `/boot/grub2/themes`).
-4. Configura `GRUB_THEME` e `GRUB_GFXMODE=<res>,auto`.
-5. Executa `update-grub` / `grub-mkconfig`.
+The installer will:
+1. Build the theme for your chosen resolution (default: `1920x1080`, `4` items, `pt`).
+2. Save a timestamped backup of `/etc/default/grub`.
+3. Install the theme to `/usr/share/grub/themes/liquid-glass/` (or `/boot/grub/themes` / `/boot/grub2/themes`).
+4. Set `GRUB_THEME` and `GRUB_GFXMODE=<res>,auto`.
+5. Run `update-grub` / `grub-mkconfig`.
 
-## Personalização (wallpaper, resolução, itens e idioma)
+## Customization (wallpaper, resolution, items, language)
 
-Passe as flags diretamente para o `install.sh` ou gere antes com `build.py`:
+Pass flags directly to `install.sh`, or generate a preview first with `build.py`:
 
 ```bash
-# Exemplo: wallpaper próprio, monitor 2K, 3 itens no menu e idioma inglês
+# Example: custom wallpaper, 1440p monitor, 3 menu items, English UI
 sudo ./install.sh \
-  --wallpaper ~/Imagens/meu-wallpaper.png \
+  --wallpaper ~/Pictures/my-wallpaper.png \
   --resolution 2560x1440 \
   --items 3 \
   --lang en
 ```
 
-Para apenas gerar e visualizar uma prévia antes de instalar:
+Generate a 1:1 preview without touching your system:
 
 ```bash
 python3 build.py \
-  --wallpaper ~/Imagens/meu-wallpaper.png \
+  --wallpaper ~/Pictures/my-wallpaper.png \
   --resolution 1920x1080 \
   --items 4 \
-  --lang pt \
+  --lang en \
   --output dist/liquid-glass \
   --preview preview.png
 ```
 
-### Flags disponíveis (`build.py` e `install.sh`)
+### Available Flags (`build.py` & `install.sh`)
 
-| Flag | Padrão | Descrição |
+| Flag | Default | Description |
 | --- | --- | --- |
-| `--wallpaper` | `assets/wallpaper.png` | Imagem de fundo (recortada automaticamente para a proporção da tela) |
-| `--resolution` | `1920x1080` | Resolução nativa do monitor (`LARGURAxALTURA`) |
-| `--items` | `4` | Quantidade de itens no menu (ajusta a altura do card de vidro) |
-| `--lang` | `pt` | Idioma dos textos da tela (`pt` ou `en`) |
-| `--font-regular` | auto | Arquivo `.ttf` personalizado para texto normal (`build.py`) |
-| `--font-semibold` | auto | Arquivo `.ttf` personalizado para item selecionado (`build.py`) |
-| `--preview` | — | Salva uma imagem PNG fiel 1:1 antes de instalar (`build.py`) |
-| `--skip-build` | — | Instala diretamente o conteúdo já gerado em `dist/liquid-glass` (`install.sh`) |
+| `--wallpaper` | `assets/wallpaper.png` | Custom background image (auto-cropped to target aspect ratio) |
+| `--resolution` | `1920x1080` | Native display resolution (`WIDTHxHEIGHT`) |
+| `--items` | `4` | Visible boot menu entries (dynamically sizes the glass card) |
+| `--lang` | `pt` | UI copy language (`pt` or `en`) |
+| `--font-regular` | auto | Custom `.ttf` file for regular text (`build.py`) |
+| `--font-semibold` | auto | Custom `.ttf` file for the selected item (`build.py`) |
+| `--preview` | — | Save a 1:1 PNG preview before installing (`build.py`) |
+| `--skip-build` | — | Install prebuilt output from `dist/liquid-glass` (`install.sh`) |
 
-## Instalar com agente de IA (Claude Code, Antigravity/AGY, Codex)
+## Install with an AI CLI Agent (Claude Code, Antigravity/AGY, Codex)
 
-Este repositório inclui o playbook [AGENT_INSTALL.md](AGENT_INSTALL.md) com verificação de ambiente, build seguro e entrega dos comandos `sudo`. Cole este prompt no seu agente dentro da pasta do repositório:
+This repo includes [AGENT_INSTALL.md](AGENT_INSTALL.md) with safe environment checks, preview generation, and a guided `sudo` handoff. Paste this prompt inside the repo folder:
 
 ```text
-Leia AGENT_INSTALL.md e instale o tema liquid-glass-grub adaptado para a resolução nativa, quantidade de itens e wallpaper do meu PC. Gere uma prévia para eu aprovar antes de rodar qualquer comando com sudo.
+Read AGENT_INSTALL.md and install liquid-glass-grub tailored to my screen resolution, number of GRUB menu items, and wallpaper. Generate a preview for me to approve before running any sudo command.
 ```
 
-## Opcional: renomear Windows / UEFI no menu (dual-boot)
+## Optional: Rename Windows / UEFI Entries (Dual-Boot)
 
-Para renomear `Windows Boot Manager` → `Windows 11` e `UEFI Firmware Settings` → `BIOS` de forma oficial e reversível (via `/etc/grub.d/40_custom`, sem alterar `10_linux`):
+Safely and reversibly rename `Windows Boot Manager` → `Windows 11`, `UEFI Firmware Settings` → `BIOS`, and enable the gear icon on `Advanced options` (adds `--class submenu` in `/etc/grub.d/10_linux`):
 
 ```bash
-# 1. Simular sem alterar nada
+# 1. Dry run (prints changes without modifying anything)
 sudo ./scripts/setup-entries.sh --dry-run
 
-# 2. Aplicar (faz backup em /var/backups/liquid-glass-grub/)
+# 2. Apply (backs up files to /var/backups/liquid-glass-grub/)
 sudo ./scripts/setup-entries.sh
 
-# Reverter a qualquer momento
+# Undo everything at any time
 sudo ./scripts/setup-entries.sh --undo
 ```
 
-> **Dica:** o script configura automaticamente `GRUB_TIMEOUT_STYLE=menu` para garantir que o menu continue visível após desativar `30_os-prober`, e define `GRUB_DEFAULT` para o índice exato do `Windows 11`.
+> **Note:** The script automatically sets `GRUB_TIMEOUT_STYLE=menu` so the menu stays visible after disabling `30_os-prober`, and updates `GRUB_DEFAULT` to the exact index of the Windows entry. Custom labels are supported via `--windows-label` and `--bios-label`.
 
-## Desinstalação
+## Uninstall
 
 ```bash
 sudo ./install.sh --uninstall
 ```
 
-## Limitações conhecidas do GRUB 2
+## Known GRUB 2 Limitations
 
-- **Sem animações fluidas:** ao navegar com as setas, a pílula de vidro pula instantaneamente de uma linha para a outra.
-- **Resolução fixa:** como o efeito de vidro é pré-renderizado no `background.png`, o tema precisa ser gerado na resolução exata usada em `GRUB_GFXMODE`.
-- **Contador dinâmico:** o GRUB 2 suporta apenas `%d` (segundos restantes) no texto da contagem regressiva — não exibe dinamicamente o nome do sistema selecionado.
+- **No smooth animations:** moving between entries jumps the selection pill instantaneously.
+- **Fixed resolution:** since the glass refraction is pre-baked into `background.png`, the theme must be built for the exact `GRUB_GFXMODE` resolution.
+- **Countdown label:** GRUB 2 only exposes `%d` (seconds remaining) — it cannot dynamically print the highlighted OS name.
 
-## Licença
+## License
 
 [MIT](LICENSE)
