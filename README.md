@@ -1,0 +1,107 @@
+# liquid-glass-grub
+
+Tema **GRUB 2** inspirado no visual **Liquid Glass (iOS 26)** — com refração óptica nas bordas, dispersão cromática sutil, blur fosco, reflexo especular Fresnel, ícones minimalistas brancos e teclas de atalho em mini-pílulas de vidro.
+
+Como o motor gráfico do GRUB não possui shaders nem blur em tempo real, este projeto inclui um **gerador em Python (Pillow puro)** que pré-renderiza a óptica do vidro diretamente sobre **qualquer wallpaper e resolução** da sua escolha, garantindo alinhamento pixel a pixel com o `theme.txt`.
+
+![Preview do tema liquid-glass-grub](assets/preview.png)
+
+## Requisitos
+
+- Linux com **GRUB 2** (Ubuntu, Zorin OS, Debian, Fedora, Arch, etc.)
+- `python3` + **Pillow** (`python3-pil` / `pip install pillow`)
+- `grub-mkfont` (normalmente já instalado em `grub-common` ou `grub2-tools`)
+
+## Instalação rápida
+
+```bash
+git clone https://github.com/jotavital/liquid-glass-grub.git
+cd liquid-glass-grub
+sudo ./install.sh
+```
+
+O instalador:
+1. Gera o tema na resolução configurada (padrão `1920x1080`, `4` itens, `pt`).
+2. Faz backup datado de `/etc/default/grub`.
+3. Instala os arquivos em `/usr/share/grub/themes/liquid-glass/` (ou `/boot/grub/themes` / `/boot/grub2/themes`).
+4. Configura `GRUB_THEME` e `GRUB_GFXMODE=<res>,auto`.
+5. Executa `update-grub` / `grub-mkconfig`.
+
+## Personalização (wallpaper, resolução, itens e idioma)
+
+Passe as flags diretamente para o `install.sh` ou gere antes com `build.py`:
+
+```bash
+# Exemplo: wallpaper próprio, monitor 2K, 3 itens no menu e idioma inglês
+sudo ./install.sh \
+  --wallpaper ~/Imagens/meu-wallpaper.png \
+  --resolution 2560x1440 \
+  --items 3 \
+  --lang en
+```
+
+Para apenas gerar e visualizar uma prévia antes de instalar:
+
+```bash
+python3 build.py \
+  --wallpaper ~/Imagens/meu-wallpaper.png \
+  --resolution 1920x1080 \
+  --items 4 \
+  --lang pt \
+  --output dist/liquid-glass \
+  --preview preview.png
+```
+
+### Flags disponíveis (`build.py` e `install.sh`)
+
+| Flag | Padrão | Descrição |
+| --- | --- | --- |
+| `--wallpaper` | `assets/wallpaper.png` | Imagem de fundo (recortada automaticamente para a proporção da tela) |
+| `--resolution` | `1920x1080` | Resolução nativa do monitor (`LARGURAxALTURA`) |
+| `--items` | `4` | Quantidade de itens no menu (ajusta a altura do card de vidro) |
+| `--lang` | `pt` | Idioma dos textos da tela (`pt` ou `en`) |
+| `--font-regular` | auto | Arquivo `.ttf` personalizado para texto normal (`build.py`) |
+| `--font-semibold` | auto | Arquivo `.ttf` personalizado para item selecionado (`build.py`) |
+| `--preview` | — | Salva uma imagem PNG fiel 1:1 antes de instalar (`build.py`) |
+| `--skip-build` | — | Instala diretamente o conteúdo já gerado em `dist/liquid-glass` (`install.sh`) |
+
+## Instalar com agente de IA (Claude Code, Antigravity/AGY, Codex)
+
+Este repositório inclui o playbook [AGENT_INSTALL.md](AGENT_INSTALL.md) com verificação de ambiente, build seguro e entrega dos comandos `sudo`. Cole este prompt no seu agente dentro da pasta do repositório:
+
+```text
+Leia AGENT_INSTALL.md e instale o tema liquid-glass-grub adaptado para a resolução nativa, quantidade de itens e wallpaper do meu PC. Gere uma prévia para eu aprovar antes de rodar qualquer comando com sudo.
+```
+
+## Opcional: renomear Windows / UEFI no menu (dual-boot)
+
+Para renomear `Windows Boot Manager` → `Windows 11` e `UEFI Firmware Settings` → `BIOS` de forma oficial e reversível (via `/etc/grub.d/40_custom`, sem alterar `10_linux`):
+
+```bash
+# 1. Simular sem alterar nada
+sudo ./scripts/setup-entries.sh --dry-run
+
+# 2. Aplicar (faz backup em /var/backups/liquid-glass-grub/)
+sudo ./scripts/setup-entries.sh
+
+# Reverter a qualquer momento
+sudo ./scripts/setup-entries.sh --undo
+```
+
+> **Dica:** o script configura automaticamente `GRUB_TIMEOUT_STYLE=menu` para garantir que o menu continue visível após desativar `30_os-prober`, e define `GRUB_DEFAULT` para o índice exato do `Windows 11`.
+
+## Desinstalação
+
+```bash
+sudo ./install.sh --uninstall
+```
+
+## Limitações conhecidas do GRUB 2
+
+- **Sem animações fluidas:** ao navegar com as setas, a pílula de vidro pula instantaneamente de uma linha para a outra.
+- **Resolução fixa:** como o efeito de vidro é pré-renderizado no `background.png`, o tema precisa ser gerado na resolução exata usada em `GRUB_GFXMODE`.
+- **Contador dinâmico:** o GRUB 2 suporta apenas `%d` (segundos restantes) no texto da contagem regressiva — não exibe dinamicamente o nome do sistema selecionado.
+
+## Licença
+
+[MIT](LICENSE)

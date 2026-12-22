@@ -1,0 +1,498 @@
+#!/usr/bin/env python3
+"""Build a Liquid Glass GRUB 2 theme and optional 1:1 visual preview."""
+
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
+
+from src.fonts import compile_pf2, find_system_fonts
+from src.glass import (
+    prepare_wallpaper,
+    render_keycap_pill,
+    render_liquid_glass_panel,
+    render_progress_slices,
+    render_selection_pill,
+    render_selection_slices,
+    rounded_rect_mask,
+)
+from src.icons import generate_all_icons
+from src.layout import I18N, ThemeLayout, compute_layout, generate_theme_txt
+
+PROJECT_ROOT = Path(__file__).resolve().parent
+DEFAULT_WALLPAPER = PROJECT_ROOT / "assets" / "wallpaper.png"
+
+
+def parse_resolution(value: str) -> tuple[int, int]:
+    """Parse WxH resolution string such as 1920x1080."""
+    parts = value.lower().strip().split("x")
+
+    if len(parts) != 2:
+        raise ValueError(f"Resolução inválida: {value}. Use formato LARGURAxALTURA (ex: 1920x1080).")
+
+    w, h = int(parts[0]), int(parts[1])
+
+    if w < 640 or h < 480:
+        raise ValueError("A resolução mínima suportada é 640x480.")
+
+    return w, h
+
+
+def draw_tracked_text(
+    draw: ImageDraw.ImageDraw,
+    xy: tuple[float, float],
+    text: str,
+    font: ImageFont.FreeTypeFont,
+    fill: tuple[int, int, int, int],
+    tracking: float = 0.0,
+    anchor_x: str = "center",
+) -> None:
+    """Draw text with optional letter spacing."""
+    widths = [font.getlength(ch) for ch in text]
+    total_w = sum(widths) + tracking * max(0, len(text) - 1)
+
+    x, y = xy
+    if anchor_x == "center":
+        x -= total_w / 2.0
+
+    for ch, cw in zip(text, widths):
+        draw.text((x, y), ch, font=font, fill=fill)
+        x += cw + tracking
+
+
+def draw_arrow_glyph(
+    draw: ImageDraw.ImageDraw,
+    cx: float,
+    cy: float,
+    direction: str,
+    scale: float,
+    color: tuple[int, int, int, int] = (255, 255, 255, 240),
+) -> None:
+    """Draw a crisp geometric arrow glyph inside a keycap."""
+    half = 4.5 * scale
+    stroke = max(1, int(round(1.6 * scale)))
+
+    if direction == "up":
+        draw.line([(cx, cy + half), (cx, cy - half)], fill=color, width=stroke)
+        draw.line(
+            [(cx - half * 0.72, cy - half * 0.15), (cx, cy - half), (cx + half * 0.72, cy - half * 0.15)],
+            fill=color,
+            width=stroke,
+            joint="curve",
+        )
+    else:
+        draw.line([(cx, cy - half), (cx, cy + half)], fill=color, width=stroke)
+        draw.line(
+            [(cx - half * 0.72, cy + half * 0.15), (cx, cy + half), (cx + half * 0.72, cy + half * 0.15)],
+            fill=color,
+            width=stroke,
+            joint="curve",
+        )
+
+
+def render_shortcuts_bar(
+    canvas: Image.Image,
+    layout: ThemeLayout,
+    font_key: ImageFont.FreeTypeFont,
+    font_hint: ImageFont.FreeTypeFont,
+) -> Image.Image:
+    """Render bottom shortcut hints with Liquid Glass keycaps and plain labels."""
+    s = layout.scale
+    shortcuts = I18N[layout.lang]["shortcuts"]
+
+    key_h = max(20, int(round(30 * s)))
+    key_r = max(6, int(round(9 * s)))
+    key_gap = max(4, int(round(6 * s)))
+    key_label_gap = max(6, int(round(10 * s)))
+    group_gap = max(18, int(round(30 * s)))
+    pad_x = max(8, int(round(12 * s)))
+
+    # Measure every group so the entire bar is mathematically centered
+    measured_groups = []
+    total_w = 0
+
+    for keys, label in shortcuts:
+        key_widths = []
+
+        for key in keys:
+            if key in ("↑", "↓"):
+                kw = key_h
+            else:
+                kw = max(key_h, int(round(font_key.getlength(key) + pad_x * 2)))
+            key_widths.append(kw)
+
+        keys_w = sum(key_widths) + key_gap * max(0, len(keys) - 1)
+        label_w = int(round(font_hint.getlength(label)))
+        group_w = keys_w + key_label_gap + label_w
+        measured_groups.append((keys, key_widths, label, group_w))
+        total_w += group_w
+
+    total_w += group_gap * max(0, len(measured_groups) - 1)
+
+    cur_x = (layout.width - total_w) // 2
+    key_y = layout.shortcuts_y
+
+    # First pass: bake Liquid Glass keycap pills directly onto canvas
+    group_positions = []
+
+    for keys, key_widths, label, group_w in measured_groups:
+        kx = cur_x
+        key_boxes = []
+
+        for key, kw in zip(keys, key_widths):
+            canvas = render_keycap_pill(
+                base_img=canvas,
+                box=(kx, key_y, kw, key_h),
+                radius=key_r,
+                scale=s,
+            )
+            key_boxes.append((key, kx, key_y, kw, key_h))
+            kx += kw + key_gap
+
+        label_x = kx - key_gap + key_label_gap
+        group_positions.append((key_boxes, label, label_x))
+        cur_x += group_w + group_gap
+
+    # Second pass: draw crisp key glyphs and plain normal labels
+    overlay = Image.new("RGBA", (layout.width, layout.height), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(overlay)
+
+    for key_boxes, label, label_x in group_positions:
+        for key, kx, ky, kw, kh in key_boxes:
+            if key == "↑":
+                draw_arrow_glyph(draw, kx + kw / 2.0, ky + kh / 2.0, "up", scale=s)
+            elif key == "↓":
+                draw_arrow_glyph(draw, kx + kw / 2.0, ky + kh / 2.0, "down", scale=s)
+            else:
+                bbox = font_key.getbbox(key)
+                tw = bbox[2] - bbox[0]
+                th = bbox[3] - bbox[1]
+                tx = kx + (kw - tw) / 2.0 - bbox[0]
+                ty = ky + (kh - th) / 2.0 - bbox[1]
+                draw.text((tx, ty), key, font=font_key, fill=(255, 255, 255, 238))
+
+        l_bbox = font_hint.getbbox(label)
+        lh = l_bbox[3] - l_bbox[1]
+        ly = key_y + (key_h - lh) / 2.0 - l_bbox[1]
+        draw.text((label_x, ly), label, font=font_hint, fill=(226, 224, 248, 178))
+
+    canvas.alpha_composite(overlay)
+
+    return canvas
+
+
+def build_background(
+    wallpaper_path: Path,
+    layout: ThemeLayout,
+    font_regular: Path,
+    font_semibold: Path,
+) -> Image.Image:
+    """Render the complete pre-baked Liquid Glass background.png."""
+    s = layout.scale
+    canvas = prepare_wallpaper(wallpaper_path, layout.width, layout.height)
+
+    # Main Liquid Glass card
+    canvas = render_liquid_glass_panel(
+        base_img=canvas,
+        box=(layout.card_x, layout.card_y, layout.card_w, layout.card_h),
+        radius=layout.card_r,
+        blur_radius=22.0 * s,
+        edge_width=32.0 * s,
+        refract_strength=17.0 * s,
+        chromatic_shift=2.0 * s,
+        tint_top=36,
+        tint_bottom=14,
+        shadow_alpha=155,
+        shadow_dy=int(round(16 * s)),
+        shadow_blur=max(6, int(round(30 * s))),
+        stroke_width=max(1.0, 1.8 * s),
+    )
+
+    # Bottom Liquid Glass countdown pill
+    canvas = render_liquid_glass_panel(
+        base_img=canvas,
+        box=(layout.pill_x, layout.pill_y, layout.pill_w, layout.pill_h),
+        radius=layout.pill_r,
+        blur_radius=18.0 * s,
+        edge_width=22.0 * s,
+        refract_strength=12.0 * s,
+        chromatic_shift=1.4 * s,
+        tint_top=38,
+        tint_bottom=16,
+        shadow_alpha=135,
+        shadow_dy=int(round(10 * s)),
+        shadow_blur=max(5, int(round(22 * s))),
+        stroke_width=max(1.0, 1.6 * s),
+    )
+
+    # Header text & subtle divider inside the main card
+    overlay = Image.new("RGBA", (layout.width, layout.height), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(overlay)
+
+    font_header = ImageFont.truetype(str(font_semibold), layout.font_header_size)
+    font_key = ImageFont.truetype(str(font_semibold), layout.font_key_size)
+    font_hint = ImageFont.truetype(str(font_regular), layout.font_hint_size)
+
+    draw_tracked_text(
+        draw,
+        (layout.card_x + layout.card_w / 2.0, layout.header_y),
+        I18N[layout.lang]["header"],
+        font_header,
+        fill=(235, 232, 255, 152),
+        tracking=2.4 * s,
+        anchor_x="center",
+    )
+
+    draw.line(
+        (
+            layout.card_x + layout.divider_pad_x,
+            layout.divider_y,
+            layout.card_x + layout.card_w - layout.divider_pad_x,
+            layout.divider_y,
+        ),
+        fill=(255, 255, 255, 28),
+        width=max(1, int(round(s))),
+    )
+    canvas.alpha_composite(overlay)
+
+    # Bottom shortcuts bar with Liquid Glass keycaps
+    canvas = render_shortcuts_bar(canvas, layout, font_key=font_key, font_hint=font_hint)
+
+    return canvas
+
+
+def build_preview_image(
+    background: Image.Image,
+    layout: ThemeLayout,
+    icons_dir: Path,
+    font_regular: Path,
+    font_semibold: Path,
+) -> Image.Image:
+    """Render a faithful 1:1 preview matching the exact theme.txt coordinates."""
+    preview = background.copy()
+    overlay = Image.new("RGBA", (layout.width, layout.height), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(overlay)
+
+    strings = I18N[layout.lang]
+
+    if layout.num_items == 4:
+        items = strings["sample_items_4"]
+        selected_idx = 2
+    else:
+        pool = strings["sample_items_generic"]
+        items = [pool[i % len(pool)] for i in range(layout.num_items)]
+        selected_idx = min(2, layout.num_items - 1)
+
+    font_item = ImageFont.truetype(str(font_regular), layout.font_item_size)
+    font_selected = ImageFont.truetype(str(font_semibold), layout.font_item_size)
+    font_status = ImageFont.truetype(str(font_regular), layout.font_status_size)
+
+    icon_pad_left = int(round(18 * layout.scale))
+
+    for idx, (label, icon_name) in enumerate(items):
+        ry = layout.menu_y + idx * (layout.item_h + layout.item_gap)
+        rx = layout.menu_x
+        is_selected = idx == selected_idx
+
+        if is_selected:
+            sel_pill = render_selection_pill(
+                layout.menu_w,
+                layout.item_h,
+                layout.sel_r,
+                scale=layout.scale,
+            )
+            overlay.alpha_composite(sel_pill, (rx, ry))
+
+        if icon_name:
+            icon_path = icons_dir / f"{icon_name}.png"
+            if icon_path.is_file():
+                icon = Image.open(icon_path).convert("RGBA")
+                if icon.size != (layout.icon_size, layout.icon_size):
+                    icon = icon.resize(
+                        (layout.icon_size, layout.icon_size),
+                        Image.Resampling.LANCZOS,
+                    )
+
+                if not is_selected:
+                    alpha = icon.getchannel("A").point(lambda p: int(p * 0.84))
+                    icon.putalpha(alpha)
+
+                iy = ry + (layout.item_h - layout.icon_size) // 2
+                overlay.alpha_composite(icon, (rx + icon_pad_left, iy))
+
+        cur_font = font_selected if is_selected else font_item
+        color = (255, 255, 255, 255) if is_selected else (220, 217, 242, 206)
+        bbox = cur_font.getbbox(label)
+        th = bbox[3] - bbox[1]
+        tx = rx + icon_pad_left + layout.icon_size + layout.icon_space
+        ty = ry + (layout.item_h - th) / 2.0 - bbox[1]
+        draw.text((tx, ty), label, font=cur_font, fill=color)
+
+    # Countdown label inside bottom pill
+    status_text = strings["countdown_sample"]
+    s_bbox = font_status.getbbox(status_text)
+    sh = s_bbox[3] - s_bbox[1]
+    sy = layout.pill_y + (layout.pill_h - sh) / 2.0 - s_bbox[1]
+    draw.text((layout.label_x, sy), status_text, font=font_status, fill=(236, 234, 253, 230))
+
+    # Progress track + 70% glowing fill
+    track_mask = rounded_rect_mask(layout.bar_w, layout.bar_h, layout.bar_h // 2)
+    track = Image.new("RGBA", (layout.bar_w, layout.bar_h), (255, 255, 255, 42))
+    track.putalpha(ImageChops.multiply(track.getchannel("A"), track_mask))
+    overlay.alpha_composite(track, (layout.bar_x, layout.bar_y))
+
+    fill_w = max(layout.bar_h, int(round(layout.bar_w * 0.70)))
+    glow = Image.new("RGBA", (fill_w + 20, layout.bar_h + 20), (0, 0, 0, 0))
+    glow_fill = Image.new("RGBA", (fill_w, layout.bar_h), (212, 204, 255, 145))
+    glow.paste(glow_fill, (10, 10), rounded_rect_mask(fill_w, layout.bar_h, layout.bar_h // 2))
+    glow = glow.filter(ImageFilter.GaussianBlur(radius=max(2, int(round(4 * layout.scale)))))
+    overlay.alpha_composite(glow, (layout.bar_x - 10, layout.bar_y - 10))
+
+    fill = Image.new("RGBA", (fill_w, layout.bar_h), (242, 240, 255, 248))
+    fill.putalpha(ImageChops.multiply(fill.getchannel("A"), rounded_rect_mask(fill_w, layout.bar_h, layout.bar_h // 2)))
+    overlay.alpha_composite(fill, (layout.bar_x, layout.bar_y))
+
+    preview.alpha_composite(overlay)
+
+    return preview
+
+
+def build_theme(args: argparse.Namespace) -> None:
+    """Orchestrate full GRUB theme build and optional preview export."""
+    width, height = parse_resolution(args.resolution)
+    wallpaper = Path(args.wallpaper).expanduser().resolve()
+
+    if not wallpaper.is_file():
+        raise FileNotFoundError(f"Wallpaper não encontrado: {wallpaper}")
+
+    out_dir = Path(args.output).expanduser().resolve()
+    icons_dir = out_dir / "icons"
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    layout = compute_layout(width=width, height=height, num_items=args.items, lang=args.lang)
+    font_regular, font_semibold = find_system_fonts(args.font_regular, args.font_semibold)
+
+    # 1. Pre-baked Liquid Glass background
+    background = build_background(wallpaper, layout, font_regular, font_semibold)
+    background.convert("RGB").save(out_dir / "background.png", format="PNG", optimize=True)
+
+    # 2. 3-slice selection pill pixmaps (exact item_height)
+    sel_w, sel_c, sel_e = render_selection_slices(
+        layout.menu_w,
+        layout.item_h,
+        layout.sel_r,
+        scale=layout.scale,
+    )
+    sel_w.save(out_dir / "select_bkg_w.png", format="PNG", optimize=True)
+    sel_c.save(out_dir / "select_bkg_c.png", format="PNG", optimize=True)
+    sel_e.save(out_dir / "select_bkg_e.png", format="PNG", optimize=True)
+
+    # 3. 3-slice progress bar track & highlight
+    (t_w, t_c, t_e), (h_w, h_c, h_e) = render_progress_slices(layout.bar_h)
+    t_w.save(out_dir / "progress_bar_w.png", format="PNG", optimize=True)
+    t_c.save(out_dir / "progress_bar_c.png", format="PNG", optimize=True)
+    t_e.save(out_dir / "progress_bar_e.png", format="PNG", optimize=True)
+    h_w.save(out_dir / "progress_highlight_w.png", format="PNG", optimize=True)
+    h_c.save(out_dir / "progress_highlight_c.png", format="PNG", optimize=True)
+    h_e.save(out_dir / "progress_highlight_e.png", format="PNG", optimize=True)
+
+    # 4. Minimalist white icon set
+    generate_all_icons(icons_dir, size=layout.icon_size)
+
+    # 5. Compile PF2 fonts and read exact internal names reported by grub-mkfont
+    font_names = {
+        "item": compile_pf2(
+            font_regular,
+            out_dir / f"lg_regular_{layout.font_item_size}.pf2",
+            size=layout.font_item_size,
+            font_alias="LiquidGlassRegular",
+        ),
+        "selected": compile_pf2(
+            font_semibold,
+            out_dir / f"lg_semibold_{layout.font_item_size}.pf2",
+            size=layout.font_item_size,
+            font_alias="LiquidGlassSemiBold",
+        ),
+        "status": compile_pf2(
+            font_regular,
+            out_dir / f"lg_status_{layout.font_status_size}.pf2",
+            size=layout.font_status_size,
+            font_alias="LiquidGlassStatus",
+        ),
+    }
+
+    # 6. Generate pixel-aligned theme.txt
+    theme_txt = generate_theme_txt(layout, font_names)
+    (out_dir / "theme.txt").write_text(theme_txt, encoding="utf-8")
+
+    # 7. Optional 1:1 preview image
+    if args.preview:
+        preview_path = Path(args.preview).expanduser().resolve()
+        preview_path.parent.mkdir(parents=True, exist_ok=True)
+        preview = build_preview_image(background, layout, icons_dir, font_regular, font_semibold)
+        preview.convert("RGB").save(preview_path, format="PNG", optimize=True)
+        print(f"Preview gerado: {preview_path}")
+
+    print(f"Tema gerado em: {out_dir} ({width}x{height}, {args.items} itens, lang={args.lang})")
+    print(f"Fontes PF2: {font_names}")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description="Gera um tema GRUB 2 com estética Liquid Glass (estilo iOS 26)."
+    )
+    parser.add_argument(
+        "--wallpaper",
+        default=str(DEFAULT_WALLPAPER),
+        help="Caminho da imagem de fundo (default: assets/wallpaper.png).",
+    )
+    parser.add_argument(
+        "--resolution",
+        default="1920x1080",
+        help="Resolução alvo no formato LARGURAxALTURA (default: 1920x1080).",
+    )
+    parser.add_argument(
+        "--items",
+        type=int,
+        default=4,
+        help="Número de itens visíveis no menu para dimensionar o card (default: 4).",
+    )
+    parser.add_argument(
+        "--lang",
+        choices=("pt", "en"),
+        default="pt",
+        help="Idioma dos textos da tela do GRUB (default: pt).",
+    )
+    parser.add_argument(
+        "--output",
+        default=str(PROJECT_ROOT / "dist" / "liquid-glass"),
+        help="Diretório de saída do tema (default: dist/liquid-glass).",
+    )
+    parser.add_argument(
+        "--preview",
+        default=None,
+        help="Caminho opcional para salvar uma prévia PNG 1:1 do tema.",
+    )
+    parser.add_argument(
+        "--font-regular",
+        default=None,
+        help="Caminho opcional de arquivo .ttf regular.",
+    )
+    parser.add_argument(
+        "--font-semibold",
+        default=None,
+        help="Caminho opcional de arquivo .ttf semibold/bold.",
+    )
+
+    return parser
+
+
+def main() -> None:
+    parser = build_parser()
+    args = parser.parse_args()
+    build_theme(args)
+
+
+if __name__ == "__main__":
+    main()

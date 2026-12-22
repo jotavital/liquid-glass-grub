@@ -1,0 +1,6 @@
+dist/
+__pycache__/
+*.pyc
+.venv/
+preview_local.png
+.DS_Store
