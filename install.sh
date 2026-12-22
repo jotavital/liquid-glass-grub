@@ -341,6 +341,6 @@ printf "  ${GREEN}╰───────────────────�
 printf "\n"
 printf "  ${BOLD}Next steps:${RESET}\n"
 printf "    ${CYAN}·${RESET} Reboot to see your new Liquid Glass GRUB menu.\n"
-printf "    ${CYAN}·${RESET} Optional (dual-boot): ${DIM}sudo ./scripts/setup-entries.sh --dry-run${RESET}\n"
+printf "    ${CYAN}·${RESET} Optional (dual-boot): ${DIM}sudo ./scripts/setup-entries.sh --dry-run${RESET} ${DIM}(rename Windows/BIOS & enable icons)${RESET}\n"
 printf "    ${CYAN}·${RESET} Rollback anytime:     ${DIM}sudo ./install.sh --uninstall${RESET}\n"
 printf "\n"

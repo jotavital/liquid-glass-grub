@@ -12,7 +12,7 @@ from src.glass import (
     prepare_wallpaper,
     render_keycap_pill,
     render_liquid_glass_panel,
-    render_progress_slices,
+    render_progress_bar_assets,
     render_selection_pill,
     render_selection_slices,
     rounded_rect_mask,
@@ -62,33 +62,55 @@ def draw_tracked_text(
 
 
 def draw_arrow_glyph(
-    draw: ImageDraw.ImageDraw,
+    canvas: Image.Image,
     cx: float,
     cy: float,
     direction: str,
     scale: float,
     color: tuple[int, int, int, int] = (255, 255, 255, 240),
 ) -> None:
-    """Draw a crisp geometric arrow glyph inside a keycap."""
-    half = 4.5 * scale
-    stroke = max(1, int(round(1.6 * scale)))
+    """Composite a 4x-supersampled symmetric geometric arrow centered at (cx, cy)."""
+    arrow_px = max(12, int(round(14 * scale)))
+    ss = 4
+    hi = arrow_px * ss
+    glyph = Image.new("RGBA", (hi, hi), (0, 0, 0, 0))
+    d = ImageDraw.Draw(glyph)
 
+    mid = hi / 2.0
+    stem_top = hi * 0.22
+    stem_bot = hi * 0.78
+    wing_dx = hi * 0.24
+    wing_dy = hi * 0.22
+    stroke = max(4, int(round(1.55 * scale * ss)))
+
+    # Vertical stem
+    d.line([(mid, stem_top), (mid, stem_bot)], fill=color, width=stroke)
+
+    # Symmetric 45-degree chevron arrowhead
     if direction == "up":
-        draw.line([(cx, cy + half), (cx, cy - half)], fill=color, width=stroke)
-        draw.line(
-            [(cx - half * 0.72, cy - half * 0.15), (cx, cy - half), (cx + half * 0.72, cy - half * 0.15)],
-            fill=color,
-            width=stroke,
-            joint="curve",
-        )
+        head = [
+            (mid - wing_dx, stem_top + wing_dy),
+            (mid, stem_top),
+            (mid + wing_dx, stem_top + wing_dy),
+        ]
     else:
-        draw.line([(cx, cy - half), (cx, cy + half)], fill=color, width=stroke)
-        draw.line(
-            [(cx - half * 0.72, cy + half * 0.15), (cx, cy + half), (cx + half * 0.72, cy + half * 0.15)],
-            fill=color,
-            width=stroke,
-            joint="curve",
-        )
+        head = [
+            (mid - wing_dx, stem_bot - wing_dy),
+            (mid, stem_bot),
+            (mid + wing_dx, stem_bot - wing_dy),
+        ]
+
+    d.line(head, fill=color, width=stroke, joint="curve")
+
+    # Round tips cleanly for optical symmetry
+    cap_r = stroke / 2.0
+    for px, py in (head[0], head[1], head[2], (mid, stem_bot if direction == "up" else stem_top)):
+        d.ellipse((px - cap_r, py - cap_r, px + cap_r, py + cap_r), fill=color)
+
+    small = glyph.resize((arrow_px, arrow_px), Image.Resampling.LANCZOS)
+    dest_x = int(round(cx - arrow_px / 2.0))
+    dest_y = int(round(cy - arrow_px / 2.0))
+    canvas.alpha_composite(small, (dest_x, dest_y))
 
 
 def render_shortcuts_bar(
@@ -161,9 +183,9 @@ def render_shortcuts_bar(
     for key_boxes, label, label_x in group_positions:
         for key, kx, ky, kw, kh in key_boxes:
             if key == "↑":
-                draw_arrow_glyph(draw, kx + kw / 2.0, ky + kh / 2.0, "up", scale=s)
+                draw_arrow_glyph(overlay, kx + kw / 2.0, ky + kh / 2.0, "up", scale=s)
             elif key == "↓":
-                draw_arrow_glyph(draw, kx + kw / 2.0, ky + kh / 2.0, "down", scale=s)
+                draw_arrow_glyph(overlay, kx + kw / 2.0, ky + kh / 2.0, "down", scale=s)
             else:
                 bbox = font_key.getbbox(key)
                 tw = bbox[2] - bbox[0]
@@ -254,6 +276,13 @@ def build_background(
         fill=(255, 255, 255, 28),
         width=max(1, int(round(s))),
     )
+
+    # Pre-bake the rounded translucent progress track directly onto background.png
+    track_mask = rounded_rect_mask(layout.bar_w, layout.bar_h, layout.bar_h // 2)
+    track = Image.new("RGBA", (layout.bar_w, layout.bar_h), (255, 255, 255, 42))
+    track.putalpha(ImageChops.multiply(track.getchannel("A"), track_mask))
+    overlay.alpha_composite(track, (layout.bar_x, layout.bar_y))
+
     canvas.alpha_composite(overlay)
 
     # Bottom shortcuts bar with Liquid Glass keycaps
@@ -336,12 +365,7 @@ def build_preview_image(
     sy = layout.pill_y + (layout.pill_h - sh) / 2.0 - s_bbox[1]
     draw.text((layout.label_x, sy), status_text, font=font_status, fill=(236, 234, 253, 230))
 
-    # Progress track + 70% glowing fill
-    track_mask = rounded_rect_mask(layout.bar_w, layout.bar_h, layout.bar_h // 2)
-    track = Image.new("RGBA", (layout.bar_w, layout.bar_h), (255, 255, 255, 42))
-    track.putalpha(ImageChops.multiply(track.getchannel("A"), track_mask))
-    overlay.alpha_composite(track, (layout.bar_x, layout.bar_y))
-
+    # 70% glowing progress fill (track is already pre-baked on background.png)
     fill_w = max(layout.bar_h, int(round(layout.bar_w * 0.70)))
     glow = Image.new("RGBA", (fill_w + 20, layout.bar_h + 20), (0, 0, 0, 0))
     glow_fill = Image.new("RGBA", (fill_w, layout.bar_h), (212, 204, 255, 145))
@@ -388,19 +412,28 @@ def build_theme(args: argparse.Namespace) -> None:
     sel_c.save(out_dir / "select_bkg_c.png", format="PNG", optimize=True)
     sel_e.save(out_dir / "select_bkg_e.png", format="PNG", optimize=True)
 
-    # 3. 3-slice progress bar track & highlight
-    (t_w, t_c, t_e), (h_w, h_c, h_e) = render_progress_slices(layout.bar_h)
-    t_w.save(out_dir / "progress_bar_w.png", format="PNG", optimize=True)
-    t_c.save(out_dir / "progress_bar_c.png", format="PNG", optimize=True)
-    t_e.save(out_dir / "progress_bar_e.png", format="PNG", optimize=True)
-    h_w.save(out_dir / "progress_highlight_w.png", format="PNG", optimize=True)
-    h_c.save(out_dir / "progress_highlight_c.png", format="PNG", optimize=True)
-    h_e.save(out_dir / "progress_highlight_e.png", format="PNG", optimize=True)
+    # 3. Transparent progress track + centered luminous fill (avoids GRUB 2 min-height distortion)
+    for stale in (
+        "progress_bar_w.png",
+        "progress_bar_e.png",
+        "progress_highlight_w.png",
+        "progress_highlight_e.png",
+    ):
+        stale_path = out_dir / stale
+        if stale_path.exists():
+            stale_path.unlink()
+
+    track_c, highlight_c = render_progress_bar_assets(layout.bar_box_h, layout.bar_h)
+    track_c.save(out_dir / "progress_bar_c.png", format="PNG", optimize=True)
+    highlight_c.save(out_dir / "progress_highlight_c.png", format="PNG", optimize=True)
 
     # 4. Minimalist white icon set
     generate_all_icons(icons_dir, size=layout.icon_size)
 
     # 5. Compile PF2 fonts and read exact internal names reported by grub-mkfont
+    for stale_pf2 in out_dir.glob("*.pf2"):
+        stale_pf2.unlink()
+
     font_names = {
         "item": compile_pf2(
             font_regular,
@@ -413,6 +446,7 @@ def build_theme(args: argparse.Namespace) -> None:
             out_dir / f"lg_semibold_{layout.font_item_size}.pf2",
             size=layout.font_item_size,
             font_alias="LiquidGlassSemiBold",
+            bold=True,
         ),
         "status": compile_pf2(
             font_regular,

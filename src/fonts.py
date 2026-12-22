@@ -86,6 +86,7 @@ def compile_pf2(
     out_path: Path,
     size: int,
     font_alias: str,
+    bold: bool = False,
 ) -> str:
     """Compile a TTF font into GRUB PF2 format and return its exact internal name."""
     grub_mkfont = shutil.which("grub-mkfont") or shutil.which("grub2-mkfont")
@@ -102,14 +103,21 @@ def compile_pf2(
     cmd = [
         grub_mkfont,
         "-v",
+        "-a",
+        "-r",
+        "0x0020-0x024F",
         "-n",
         font_alias,
         "-s",
         str(size),
         "-o",
         str(out_path),
-        str(ttf_path),
     ]
+
+    if bold:
+        cmd.append("-b")
+
+    cmd.append(str(ttf_path))
 
     result = subprocess.run(
         cmd,

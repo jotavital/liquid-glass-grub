@@ -103,6 +103,8 @@ class ThemeLayout:
     bar_y: int
     bar_w: int
     bar_h: int
+    bar_box_y: int
+    bar_box_h: int
 
     shortcuts_y: int
 
@@ -173,6 +175,11 @@ def compute_layout(
     bar_x = pill_x + pill_w - inner_pad_x - bar_w
     bar_y = pill_y + (pill_h - bar_h) // 2
 
+    # Taller transparent container box avoids GRUB 2 min-height distortion
+    bar_box_h = max(20, sc(24))
+    bar_box_h = bar_box_h if bar_box_h % 2 == 0 else bar_box_h + 1
+    bar_box_y = pill_y + (pill_h - bar_box_h) // 2
+
     label_x = pill_x + inner_pad_x
     label_w = bar_x - label_x - sc(18)
     label_h = sc(28)
@@ -216,10 +223,12 @@ def compute_layout(
         bar_y=bar_y,
         bar_w=bar_w,
         bar_h=bar_h,
+        bar_box_y=bar_box_y,
+        bar_box_h=bar_box_h,
         shortcuts_y=shortcuts_y,
-        font_item_size=max(12, sc(20)),
+        font_item_size=max(14, sc(24)),
         font_header_size=max(9, sc(13)),
-        font_status_size=max(10, sc(15)),
+        font_status_size=max(12, sc(18)),
         font_key_size=max(9, sc(13)),
         font_hint_size=max(10, sc(14)),
     )
@@ -247,6 +256,8 @@ def generate_theme_txt(layout: ThemeLayout, font_names: dict[str, str]) -> str:
 # Generated for {layout.width}x{layout.height} ({layout.num_items} items, lang={layout.lang})
 
 title-text: ""
+title-font: "{status_font}"
+message-font: "{status_font}"
 desktop-image: "background.png"
 desktop-color: "#090913"
 terminal-font: "{status_font}"
@@ -293,10 +304,11 @@ terminal-border: "0"
 + progress_bar {{
     id = "__timeout__"
     left = {_center_offset(layout.bar_x, layout.width)}
-    top = {_center_offset(layout.bar_y, layout.height)}
+    top = {_center_offset(layout.bar_box_y, layout.height)}
     width = {layout.bar_w}
-    height = {layout.bar_h}
+    height = {layout.bar_box_h}
     show_text = false
+    highlight_overlay = true
     bar_style = "progress_bar_*.png"
     highlight_style = "progress_highlight_*.png"
 }}

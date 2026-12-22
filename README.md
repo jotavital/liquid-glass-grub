@@ -29,6 +29,23 @@ The installer will:
 4. Set `GRUB_THEME` and `GRUB_GFXMODE=<res>,auto`.
 5. Run `update-grub` / `grub-mkconfig`.
 
+## Optional: Rename Windows / UEFI Entries & Enable Icons (Dual-Boot)
+
+`install.sh` only installs the **visual theme** — it does **not** touch your menu entry names or icons. If you want to rename `Windows Boot Manager` → `Windows 11`, `UEFI Firmware Settings` → `BIOS`, and enable the gear icon on `Advanced options` (adds `--class submenu` in `/etc/grub.d/10_linux`), run this optional step:
+
+```bash
+# 1. Dry run (prints changes without modifying anything)
+sudo ./scripts/setup-entries.sh --dry-run
+
+# 2. Apply (backs up files to /var/backups/liquid-glass-grub/)
+sudo ./scripts/setup-entries.sh
+
+# Undo everything at any time
+sudo ./scripts/setup-entries.sh --undo
+```
+
+> **Note:** The script automatically sets `GRUB_TIMEOUT_STYLE=menu` so the menu stays visible after disabling `30_os-prober`, and updates `GRUB_DEFAULT` to the exact index of the Windows entry. Custom labels are supported via `--windows-label` and `--bios-label`.
+
 ## Customization (wallpaper, resolution, items, language)
 
 Pass flags directly to `install.sh`, or generate a preview first with `build.py`:
@@ -74,23 +91,6 @@ This repo includes [AGENT_INSTALL.md](AGENT_INSTALL.md) with safe environment ch
 ```text
 Read AGENT_INSTALL.md and install liquid-glass-grub tailored to my screen resolution, number of GRUB menu items, and wallpaper. Generate a preview for me to approve before running any sudo command.
 ```
-
-## Optional: Rename Windows / UEFI Entries (Dual-Boot)
-
-Safely and reversibly rename `Windows Boot Manager` → `Windows 11`, `UEFI Firmware Settings` → `BIOS`, and enable the gear icon on `Advanced options` (adds `--class submenu` in `/etc/grub.d/10_linux`):
-
-```bash
-# 1. Dry run (prints changes without modifying anything)
-sudo ./scripts/setup-entries.sh --dry-run
-
-# 2. Apply (backs up files to /var/backups/liquid-glass-grub/)
-sudo ./scripts/setup-entries.sh
-
-# Undo everything at any time
-sudo ./scripts/setup-entries.sh --undo
-```
-
-> **Note:** The script automatically sets `GRUB_TIMEOUT_STYLE=menu` so the menu stays visible after disabling `30_os-prober`, and updates `GRUB_DEFAULT` to the exact index of the Windows entry. Custom labels are supported via `--windows-label` and `--bios-label`.
 
 ## Uninstall
 

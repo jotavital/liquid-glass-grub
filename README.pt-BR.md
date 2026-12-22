@@ -29,6 +29,23 @@ O instalador:
 4. Configura `GRUB_THEME` e `GRUB_GFXMODE=<res>,auto`.
 5. Executa `update-grub` / `grub-mkconfig`.
 
+## Opcional: renomear Windows / UEFI e ativar ícones (dual-boot)
+
+O `install.sh` instala apenas o **tema visual** — ele **não** altera os nomes das entradas do menu nem adiciona classes de ícone. Para renomear `Windows Boot Manager` → `Windows 11`, `UEFI Firmware Settings` → `BIOS` e exibir o ícone em `Opções avançadas` (adicionando `--class submenu` em `/etc/grub.d/10_linux`) de forma reversível, rode este passo opcional:
+
+```bash
+# 1. Simular sem alterar nada
+sudo ./scripts/setup-entries.sh --dry-run
+
+# 2. Aplicar (faz backup em /var/backups/liquid-glass-grub/)
+sudo ./scripts/setup-entries.sh
+
+# Reverter a qualquer momento
+sudo ./scripts/setup-entries.sh --undo
+```
+
+> **Dica:** o script configura automaticamente `GRUB_TIMEOUT_STYLE=menu` para garantir que o menu continue visível após desativar `30_os-prober`, e define `GRUB_DEFAULT` para o índice exato do `Windows 11`.
+
 ## Personalização (wallpaper, resolução, itens e idioma)
 
 Passe as flags diretamente para o `install.sh` ou gere antes com `build.py`:
@@ -74,23 +91,6 @@ Este repositório inclui o playbook [AGENT_INSTALL.md](AGENT_INSTALL.md) com ver
 ```text
 Read AGENT_INSTALL.md and install liquid-glass-grub tailored to my screen resolution, number of GRUB menu items, and wallpaper. Generate a preview for me to approve before running any sudo command.
 ```
-
-## Opcional: renomear Windows / UEFI no menu (dual-boot)
-
-Para renomear `Windows Boot Manager` → `Windows 11`, `UEFI Firmware Settings` → `BIOS` e exibir o ícone em `Opções avançadas` (adicionando `--class submenu` em `/etc/grub.d/10_linux`) de forma reversível:
-
-```bash
-# 1. Simular sem alterar nada
-sudo ./scripts/setup-entries.sh --dry-run
-
-# 2. Aplicar (faz backup em /var/backups/liquid-glass-grub/)
-sudo ./scripts/setup-entries.sh
-
-# Reverter a qualquer momento
-sudo ./scripts/setup-entries.sh --undo
-```
-
-> **Dica:** o script configura automaticamente `GRUB_TIMEOUT_STYLE=menu` para garantir que o menu continue visível após desativar `30_os-prober`, e define `GRUB_DEFAULT` para o índice exato do `Windows 11`.
 
 ## Desinstalação
 

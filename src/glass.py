@@ -505,33 +505,28 @@ def render_selection_slices(
     return west, center, east
 
 
-def render_progress_slices(
+def render_progress_bar_assets(
+    box_h: int,
     bar_h: int,
-) -> tuple[
-    tuple[Image.Image, Image.Image, Image.Image],
-    tuple[Image.Image, Image.Image, Image.Image],
-]:
-    """Generate 3-slice (w, c, e) pixmaps for progress track and glowing highlight."""
-    radius = max(1, bar_h // 2)
-    cap_w = max(radius + 2, 6)
-    full_w = cap_w * 2 + 8
+) -> tuple[Image.Image, Image.Image]:
+    """Generate transparent track and centered luminous fill slices for GRUB progress_bar.
 
-    # Track
-    track_mask = rounded_rect_mask(full_w, bar_h, radius)
-    track = Image.new("RGBA", (full_w, bar_h), (255, 255, 255, 42))
-    track.putalpha(ImageChops.multiply(track.getchannel("A"), track_mask))
+    Using a taller box_h (e.g. 24px) prevents GRUB 2 from distorting tiny 6px pixmaps,
+    while the rounded translucent track itself is pre-baked onto background.png.
+    """
+    box_w = 2
+    track_c = Image.new("RGBA", (box_w, box_h), (0, 0, 0, 0))
 
-    t_w = track.crop((0, 0, cap_w, bar_h))
-    t_c = track.crop((cap_w + 2, 0, cap_w + 6, bar_h))
-    t_e = track.crop((full_w - cap_w, 0, full_w, bar_h))
+    # Supersample vertically (4x) so the centered bar edges are silky-smooth
+    scale = 4
+    hi_h = box_h * scale
+    hi_bar_h = bar_h * scale
+    hi_top = (hi_h - hi_bar_h) // 2
 
-    # Highlight (luminous cool lavender-white)
-    hl_mask = rounded_rect_mask(full_w, bar_h, radius)
-    hl = Image.new("RGBA", (full_w, bar_h), (240, 238, 255, 248))
-    hl.putalpha(ImageChops.multiply(hl.getchannel("A"), hl_mask))
+    highlight_hi = Image.new("RGBA", (box_w, hi_h), (0, 0, 0, 0))
+    fill = Image.new("RGBA", (box_w, hi_bar_h), (242, 240, 255, 250))
+    highlight_hi.paste(fill, (0, hi_top))
 
-    h_w = hl.crop((0, 0, cap_w, bar_h))
-    h_c = hl.crop((cap_w + 2, 0, cap_w + 6, bar_h))
-    h_e = hl.crop((full_w - cap_w, 0, full_w, bar_h))
+    highlight_c = highlight_hi.resize((box_w, box_h), Image.Resampling.LANCZOS)
 
-    return (t_w, t_c, t_e), (h_w, h_c, h_e)
+    return track_c, highlight_c
