@@ -238,10 +238,10 @@ def generate_theme_txt(layout: ThemeLayout) -> str:
 title-text: ""
 desktop-image: "background.png"
 desktop-color: "#090913"
-terminal-left: "10%"
-terminal-top: "12%"
-terminal-width: "80%"
-terminal-height: "76%"
+terminal-left: "0"
+terminal-top: "0"
+terminal-width: "100%"
+terminal-height: "100%"
 terminal-border: "0"
 
 # Main boot menu (aligned inside pre-baked Liquid Glass card)
