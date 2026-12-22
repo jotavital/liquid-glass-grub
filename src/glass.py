@@ -505,28 +505,28 @@ def render_selection_slices(
     return west, center, east
 
 
-def render_progress_bar_assets(
-    box_h: int,
-    bar_h: int,
+def render_top_progress_slices(
+    box_h: int = 24,
+    line_h: int = 3,
 ) -> tuple[Image.Image, Image.Image]:
-    """Generate transparent track and centered luminous fill slices for GRUB progress_bar.
+    """Generate top-aligned hairline slices inside a 24px-tall GRUB 2 progress_bar box.
 
-    Using a taller box_h (e.g. 24px) prevents GRUB 2 from distorting tiny 6px pixmaps,
-    while the rounded translucent track itself is pre-baked onto background.png.
+    Matches Zorin's proven technique: GRUB 2 enforces a minimum height on progress_bar,
+    so padding the lower rows with transparency keeps the visible bar razor-thin at y=0.
     """
-    box_w = 2
-    track_c = Image.new("RGBA", (box_w, box_h), (0, 0, 0, 0))
+    box_w = 4
+    visible_h = max(1, min(line_h, box_h))
 
-    # Supersample vertically (4x) so the centered bar edges are silky-smooth
-    scale = 4
-    hi_h = box_h * scale
-    hi_bar_h = bar_h * scale
-    hi_top = (hi_h - hi_bar_h) // 2
+    track = Image.new("RGBA", (box_w, box_h), (0, 0, 0, 0))
+    track_line = Image.new("RGBA", (box_w, visible_h), (255, 255, 255, 36))
+    track.paste(track_line, (0, 0))
 
-    highlight_hi = Image.new("RGBA", (box_w, hi_h), (0, 0, 0, 0))
-    fill = Image.new("RGBA", (box_w, hi_bar_h), (242, 240, 255, 250))
-    highlight_hi.paste(fill, (0, hi_top))
+    highlight = Image.new("RGBA", (box_w, box_h), (0, 0, 0, 0))
+    hl_line = Image.new("RGBA", (box_w, visible_h), (240, 238, 255, 245))
+    highlight.paste(hl_line, (0, 0))
 
-    highlight_c = highlight_hi.resize((box_w, box_h), Image.Resampling.LANCZOS)
+    if visible_h < box_h:
+        glow_row = Image.new("RGBA", (box_w, 1), (210, 204, 255, 90))
+        highlight.paste(glow_row, (0, visible_h))
 
-    return track_c, highlight_c
+    return track, highlight

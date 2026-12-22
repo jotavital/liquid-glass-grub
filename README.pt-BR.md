@@ -12,7 +12,6 @@ Como o motor gráfico do GRUB não possui shaders nem blur em tempo real, este p
 
 - Linux com **GRUB 2** (Ubuntu, Zorin OS, Debian, Fedora, Arch, etc.)
 - `python3` + **Pillow** (`python3-pil` / `pip install pillow`)
-- `grub-mkfont` (normalmente já instalado em `grub-common` ou `grub2-tools`)
 
 ## Instalação rápida
 
@@ -103,6 +102,7 @@ sudo ./install.sh --uninstall
 - **Sem animações fluidas:** ao navegar com as setas, a pílula de vidro pula instantaneamente de uma linha para a outra.
 - **Resolução fixa:** como o efeito de vidro é pré-renderizado no `background.png`, o tema precisa ser gerado na resolução exata usada em `GRUB_GFXMODE`.
 - **Contador dinâmico:** o GRUB 2 suporta apenas `%d` (segundos restantes) no texto da contagem regressiva — não exibe dinamicamente o nome do sistema selecionado.
+- **Fonte padrão do GRUB nos textos dinâmicos:** no GRUB 2.12 com UEFI Secure Boot ativado, o `shim_lock` bloqueia arquivos `.pf2` externos não assinados (CVE-2022-2601). Por isso, os itens dinâmicos do menu e a contagem regressiva usam intencionalmente a fonte nativa do GRUB para máxima compatibilidade. Os elementos estáticos pré-renderizados no `background.png` (cabeçalho e teclas) continuam usando a fonte Inter / TTF do sistema.
 
 ## Licença
 

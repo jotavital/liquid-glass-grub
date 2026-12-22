@@ -99,12 +99,8 @@ class ThemeLayout:
     label_w: int
     label_h: int
 
-    bar_x: int
-    bar_y: int
-    bar_w: int
-    bar_h: int
-    bar_box_y: int
-    bar_box_h: int
+    top_bar_h: int
+    top_bar_box_h: int
 
     shortcuts_y: int
 
@@ -143,8 +139,8 @@ def compute_layout(
     menu_h = num_items * item_h + (num_items - 1) * item_gap
     card_h = header_zone + menu_h + bottom_pad
 
-    pill_w = min(sc(460), width - sc(120))
-    pill_h = sc(60)
+    pill_w = min(sc(228), width - sc(120))
+    pill_h = sc(52)
     pill_r = pill_h // 2
     card_pill_gap = sc(34)
 
@@ -167,23 +163,15 @@ def compute_layout(
     pill_x = (width - pill_w) // 2
     pill_y = card_y + card_h + card_pill_gap
 
-    # Countdown label (left) + progress bar (right) inside bottom pill
-    inner_pad_x = sc(34)
-    bar_w = sc(170)
-    bar_h = max(4, sc(6))
-    bar_h = bar_h if bar_h % 2 == 0 else bar_h + 1
-    bar_x = pill_x + pill_w - inner_pad_x - bar_w
-    bar_y = pill_y + (pill_h - bar_h) // 2
-
-    # Taller transparent container box avoids GRUB 2 min-height distortion
-    bar_box_h = max(20, sc(24))
-    bar_box_h = bar_box_h if bar_box_h % 2 == 0 else bar_box_h + 1
-    bar_box_y = pill_y + (pill_h - bar_box_h) // 2
-
-    label_x = pill_x + inner_pad_x
-    label_w = bar_x - label_x - sc(18)
+    # Centered countdown label inside compact bottom pill (GRUB draws label from top)
+    label_x = pill_x + sc(16)
+    label_w = pill_w - sc(32)
     label_h = sc(28)
-    label_y = pill_y + (pill_h - label_h) // 2
+    label_y = pill_y + (pill_h - sc(16)) // 2
+
+    # Full-width hairline progress bar at top edge (padded to GRUB 2's 24px min-height)
+    top_bar_h = max(3, sc(3))
+    top_bar_box_h = max(24, sc(24))
 
     shortcuts_y = height - sc(74)
 
@@ -219,16 +207,12 @@ def compute_layout(
         label_y=label_y,
         label_w=label_w,
         label_h=label_h,
-        bar_x=bar_x,
-        bar_y=bar_y,
-        bar_w=bar_w,
-        bar_h=bar_h,
-        bar_box_y=bar_box_y,
-        bar_box_h=bar_box_h,
+        top_bar_h=top_bar_h,
+        top_bar_box_h=top_bar_box_h,
         shortcuts_y=shortcuts_y,
-        font_item_size=max(14, sc(24)),
+        font_item_size=max(14, sc(20)),
         font_header_size=max(9, sc(13)),
-        font_status_size=max(12, sc(18)),
+        font_status_size=max(12, sc(16)),
         font_key_size=max(9, sc(13)),
         font_hint_size=max(10, sc(14)),
     )
@@ -243,24 +227,17 @@ def _center_offset(pos: int, total: int) -> str:
     return f"50%{delta}"
 
 
-def generate_theme_txt(layout: ThemeLayout, font_names: dict[str, str]) -> str:
+def generate_theme_txt(layout: ThemeLayout) -> str:
     """Emit GRUB 2.12 theme.txt aligned pixel-for-pixel with background.png."""
     strings = I18N[layout.lang]
     countdown_text = strings["countdown"]
-
-    item_font = font_names["item"]
-    selected_font = font_names["selected"]
-    status_font = font_names["status"]
 
     return f"""# Liquid Glass GRUB 2 Theme
 # Generated for {layout.width}x{layout.height} ({layout.num_items} items, lang={layout.lang})
 
 title-text: ""
-title-font: "{status_font}"
-message-font: "{status_font}"
 desktop-image: "background.png"
 desktop-color: "#090913"
-terminal-font: "{status_font}"
 terminal-left: "10%"
 terminal-top: "12%"
 terminal-width: "80%"
@@ -273,8 +250,6 @@ terminal-border: "0"
     top = {_center_offset(layout.menu_y, layout.height)}
     width = {layout.menu_w}
     height = {layout.menu_h}
-    item_font = "{item_font}"
-    selected_item_font = "{selected_font}"
     item_color = "#DCD9F2"
     selected_item_color = "#FFFFFF"
     item_height = {layout.item_h}
@@ -287,28 +262,27 @@ terminal-border: "0"
     scrollbar = false
 }}
 
-# Dynamic countdown label inside bottom Liquid Glass pill
+# Dynamic countdown label inside compact bottom Liquid Glass pill
 + label {{
     id = "__timeout__"
     left = {_center_offset(layout.label_x, layout.width)}
     top = {_center_offset(layout.label_y, layout.height)}
     width = {layout.label_w}
     height = {layout.label_h}
-    align = "left"
+    align = "center"
     color = "#ECEAFD"
-    font = "{status_font}"
     text = "{countdown_text}"
 }}
 
-# Countdown progress bar inside bottom Liquid Glass pill
+# Sleek full-width 3px hairline progress bar flush along top edge
 + progress_bar {{
     id = "__timeout__"
-    left = {_center_offset(layout.bar_x, layout.width)}
-    top = {_center_offset(layout.bar_box_y, layout.height)}
-    width = {layout.bar_w}
-    height = {layout.bar_box_h}
+    left = 0%
+    top = 0
+    width = 100%
+    height = {layout.top_bar_box_h}
     show_text = false
-    highlight_overlay = true
+    text = ""
     bar_style = "progress_bar_*.png"
     highlight_style = "progress_highlight_*.png"
 }}

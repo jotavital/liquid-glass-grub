@@ -12,7 +12,6 @@ Because GRUB has no GPU shaders or real-time blur, this repository ships a **pur
 
 - Linux with **GRUB 2** (Ubuntu, Zorin OS, Debian, Fedora, Arch, etc.)
 - `python3` + **Pillow** (`python3-pil` / `python-pillow` / `pip install pillow`)
-- `grub-mkfont` (included in `grub-common` or `grub2-tools`)
 
 ## Quick Install
 
@@ -103,6 +102,7 @@ sudo ./install.sh --uninstall
 - **No smooth animations:** moving between entries jumps the selection pill instantaneously.
 - **Fixed resolution:** since the glass refraction is pre-baked into `background.png`, the theme must be built for the exact `GRUB_GFXMODE` resolution.
 - **Countdown label:** GRUB 2 only exposes `%d` (seconds remaining) — it cannot dynamically print the highlighted OS name.
+- **Default GRUB font for dynamic text:** GRUB 2.12 with UEFI Secure Boot enabled blocks unsigned external `.pf2` fonts (`shim_lock` / CVE-2022-2601), so dynamic menu entries and the countdown label intentionally use GRUB's built-in font for reliable cross-machine rendering. Static elements pre-rendered on `background.png` (header and keycaps) use Inter or your system's TTF font.
 
 ## License
 

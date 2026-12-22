@@ -1,11 +1,7 @@
-"""System font discovery and GRUB PF2 font compilation."""
+"""System font discovery for pre-rendered Liquid Glass static UI text."""
 
 from __future__ import annotations
 
-import os
-import re
-import shutil
-import subprocess
 from pathlib import Path
 
 FONT_SEARCH_ROOTS = (
@@ -35,8 +31,6 @@ SEMIBOLD_CANDIDATES = (
     "DejaVuSans-Bold.ttf",
 )
 
-FONT_NAME_RE = re.compile(r"Font name:\s*(.+)")
-
 
 def _find_first_font(candidates: tuple[str, ...]) -> Path | None:
     index: dict[str, Path] = {}
@@ -59,7 +53,7 @@ def find_system_fonts(
     custom_regular: str | Path | None = None,
     custom_semibold: str | Path | None = None,
 ) -> tuple[Path, Path]:
-    """Locate Regular and SemiBold/Bold TTF fonts for preview and PF2 export."""
+    """Locate Regular and SemiBold/Bold TTF fonts for static background rendering."""
     if custom_regular:
         regular = Path(custom_regular).expanduser().resolve()
         if not regular.is_file():
@@ -79,63 +73,3 @@ def find_system_fonts(
         semibold = _find_first_font(SEMIBOLD_CANDIDATES) or regular
 
     return regular, semibold
-
-
-def compile_pf2(
-    ttf_path: Path,
-    out_path: Path,
-    size: int,
-    font_alias: str,
-    bold: bool = False,
-) -> str:
-    """Compile a TTF font into GRUB PF2 format and return its exact internal name."""
-    grub_mkfont = shutil.which("grub-mkfont") or shutil.which("grub2-mkfont")
-
-    if grub_mkfont is None:
-        raise RuntimeError(
-            "grub-mkfont não encontrado. Instale o pacote grub-common / grub2-tools."
-        )
-
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    env = dict(os.environ)
-    env["LC_ALL"] = "C"
-
-    cmd = [
-        grub_mkfont,
-        "-v",
-        "-a",
-        "-r",
-        "0x0020-0x024F",
-        "-n",
-        font_alias,
-        "-s",
-        str(size),
-        "-o",
-        str(out_path),
-    ]
-
-    if bold:
-        cmd.append("-b")
-
-    cmd.append(str(ttf_path))
-
-    result = subprocess.run(
-        cmd,
-        capture_output=True,
-        text=True,
-        env=env,
-        check=False,
-    )
-
-    if result.returncode != 0:
-        raise RuntimeError(
-            f"Falha ao gerar PF2 ({out_path.name}):\n{result.stderr or result.stdout}"
-        )
-
-    combined = f"{result.stdout}\n{result.stderr}"
-    match = FONT_NAME_RE.search(combined)
-
-    if match:
-        return match.group(1).strip()
-
-    return f"{font_alias} {size}"

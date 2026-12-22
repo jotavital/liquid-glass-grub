@@ -5,17 +5,16 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
-from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageDraw, ImageFont
 
-from src.fonts import compile_pf2, find_system_fonts
+from src.fonts import find_system_fonts
 from src.glass import (
     prepare_wallpaper,
     render_keycap_pill,
     render_liquid_glass_panel,
-    render_progress_bar_assets,
     render_selection_pill,
     render_selection_slices,
-    rounded_rect_mask,
+    render_top_progress_slices,
 )
 from src.icons import generate_all_icons
 from src.layout import I18N, ThemeLayout, compute_layout, generate_theme_txt
@@ -276,13 +275,6 @@ def build_background(
         fill=(255, 255, 255, 28),
         width=max(1, int(round(s))),
     )
-
-    # Pre-bake the rounded translucent progress track directly onto background.png
-    track_mask = rounded_rect_mask(layout.bar_w, layout.bar_h, layout.bar_h // 2)
-    track = Image.new("RGBA", (layout.bar_w, layout.bar_h), (255, 255, 255, 42))
-    track.putalpha(ImageChops.multiply(track.getchannel("A"), track_mask))
-    overlay.alpha_composite(track, (layout.bar_x, layout.bar_y))
-
     canvas.alpha_composite(overlay)
 
     # Bottom shortcuts bar with Liquid Glass keycaps
@@ -358,24 +350,21 @@ def build_preview_image(
         ty = ry + (layout.item_h - th) / 2.0 - bbox[1]
         draw.text((tx, ty), label, font=cur_font, fill=color)
 
-    # Countdown label inside bottom pill
+    # Centered countdown label inside compact bottom pill
     status_text = strings["countdown_sample"]
     s_bbox = font_status.getbbox(status_text)
+    sw = s_bbox[2] - s_bbox[0]
     sh = s_bbox[3] - s_bbox[1]
+    sx = layout.pill_x + (layout.pill_w - sw) / 2.0 - s_bbox[0]
     sy = layout.pill_y + (layout.pill_h - sh) / 2.0 - s_bbox[1]
-    draw.text((layout.label_x, sy), status_text, font=font_status, fill=(236, 234, 253, 230))
+    draw.text((sx, sy), status_text, font=font_status, fill=(236, 234, 253, 230))
 
-    # 70% glowing progress fill (track is already pre-baked on background.png)
-    fill_w = max(layout.bar_h, int(round(layout.bar_w * 0.70)))
-    glow = Image.new("RGBA", (fill_w + 20, layout.bar_h + 20), (0, 0, 0, 0))
-    glow_fill = Image.new("RGBA", (fill_w, layout.bar_h), (212, 204, 255, 145))
-    glow.paste(glow_fill, (10, 10), rounded_rect_mask(fill_w, layout.bar_h, layout.bar_h // 2))
-    glow = glow.filter(ImageFilter.GaussianBlur(radius=max(2, int(round(4 * layout.scale)))))
-    overlay.alpha_composite(glow, (layout.bar_x - 10, layout.bar_y - 10))
-
-    fill = Image.new("RGBA", (fill_w, layout.bar_h), (242, 240, 255, 248))
-    fill.putalpha(ImageChops.multiply(fill.getchannel("A"), rounded_rect_mask(fill_w, layout.bar_h, layout.bar_h // 2)))
-    overlay.alpha_composite(fill, (layout.bar_x, layout.bar_y))
+    # Full-width 3px hairline progress bar flush along the top edge (70% preview)
+    bar_line_h = layout.top_bar_h
+    fill_w = int(round(layout.width * 0.70))
+    draw.rectangle((0, 0, layout.width - 1, bar_line_h - 1), fill=(255, 255, 255, 36))
+    draw.rectangle((0, 0, fill_w - 1, bar_line_h - 1), fill=(240, 238, 255, 245))
+    draw.rectangle((0, bar_line_h, fill_w - 1, bar_line_h), fill=(210, 204, 255, 90))
 
     preview.alpha_composite(overlay)
 
@@ -412,8 +401,10 @@ def build_theme(args: argparse.Namespace) -> None:
     sel_c.save(out_dir / "select_bkg_c.png", format="PNG", optimize=True)
     sel_e.save(out_dir / "select_bkg_e.png", format="PNG", optimize=True)
 
-    # 3. Transparent progress track + centered luminous fill (avoids GRUB 2 min-height distortion)
+    # 3. Top-edge hairline progress bar slices (padded to 24px box height)
     for stale in (
+        "ring_center.png",
+        "ring_tick.png",
         "progress_bar_w.png",
         "progress_bar_e.png",
         "progress_highlight_w.png",
@@ -423,53 +414,39 @@ def build_theme(args: argparse.Namespace) -> None:
         if stale_path.exists():
             stale_path.unlink()
 
-    track_c, highlight_c = render_progress_bar_assets(layout.bar_box_h, layout.bar_h)
-    track_c.save(out_dir / "progress_bar_c.png", format="PNG", optimize=True)
-    highlight_c.save(out_dir / "progress_highlight_c.png", format="PNG", optimize=True)
+    bar_c, hl_c = render_top_progress_slices(
+        box_h=layout.top_bar_box_h,
+        line_h=layout.top_bar_h,
+    )
+    bar_c.save(out_dir / "progress_bar_c.png", format="PNG", optimize=True)
+    hl_c.save(out_dir / "progress_highlight_c.png", format="PNG", optimize=True)
 
     # 4. Minimalist white icon set
     generate_all_icons(icons_dir, size=layout.icon_size)
 
-    # 5. Compile PF2 fonts and read exact internal names reported by grub-mkfont
+    # Remove any stale PF2 font files from earlier builds (GRUB uses its built-in default font)
     for stale_pf2 in out_dir.glob("*.pf2"):
         stale_pf2.unlink()
 
-    font_names = {
-        "item": compile_pf2(
-            font_regular,
-            out_dir / f"lg_regular_{layout.font_item_size}.pf2",
-            size=layout.font_item_size,
-            font_alias="LiquidGlassRegular",
-        ),
-        "selected": compile_pf2(
-            font_semibold,
-            out_dir / f"lg_semibold_{layout.font_item_size}.pf2",
-            size=layout.font_item_size,
-            font_alias="LiquidGlassSemiBold",
-            bold=True,
-        ),
-        "status": compile_pf2(
-            font_regular,
-            out_dir / f"lg_status_{layout.font_status_size}.pf2",
-            size=layout.font_status_size,
-            font_alias="LiquidGlassStatus",
-        ),
-    }
-
-    # 6. Generate pixel-aligned theme.txt
-    theme_txt = generate_theme_txt(layout, font_names)
+    # 5. Generate pixel-aligned theme.txt
+    theme_txt = generate_theme_txt(layout)
     (out_dir / "theme.txt").write_text(theme_txt, encoding="utf-8")
 
-    # 7. Optional 1:1 preview image
+    # 6. Optional 1:1 preview image
     if args.preview:
         preview_path = Path(args.preview).expanduser().resolve()
         preview_path.parent.mkdir(parents=True, exist_ok=True)
-        preview = build_preview_image(background, layout, icons_dir, font_regular, font_semibold)
+        preview = build_preview_image(
+            background,
+            layout,
+            icons_dir,
+            font_regular,
+            font_semibold,
+        )
         preview.convert("RGB").save(preview_path, format="PNG", optimize=True)
         print(f"Preview gerado: {preview_path}")
 
     print(f"Tema gerado em: {out_dir} ({width}x{height}, {args.items} itens, lang={args.lang})")
-    print(f"Fontes PF2: {font_names}")
 
 
 def build_parser() -> argparse.ArgumentParser:

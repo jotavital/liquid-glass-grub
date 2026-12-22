@@ -13,7 +13,6 @@ This file guides AI CLI agents (Claude Code, Antigravity/AGY, Codex, or similar)
 
 ```bash
 python3 -c "import PIL; print('Pillow OK')"
-command -v grub-mkfont || command -v grub2-mkfont
 ls -d /usr/share/grub/themes /boot/grub/themes /boot/grub2/themes 2>/dev/null
 grep -E '^(#)?GRUB_(DEFAULT|TIMEOUT|TIMEOUT_STYLE|GFXMODE|THEME)=' /etc/default/grub
 ```
@@ -25,10 +24,10 @@ Gather from the environment or ask the user:
 3. Whether to use the bundled `assets/wallpaper.png` or a custom image path.
 4. Preferred UI language (`en` or `pt`).
 
-If `Pillow` or `grub-mkfont` is missing, suggest the distro package command:
-- Debian / Ubuntu / Zorin: `sudo apt install python3-pil grub-common`
-- Fedora: `sudo dnf install python3-pillow grub2-tools`
-- Arch: `sudo pacman -S python-pillow grub`
+If `Pillow` is missing, suggest the distro package command:
+- Debian / Ubuntu / Zorin: `sudo apt install python3-pil`
+- Fedora: `sudo dnf install python3-pillow`
+- Arch: `sudo pacman -S python-pillow`
 
 ## Step 2 — Build Theme & Preview (No `sudo`)
 
@@ -43,7 +42,7 @@ python3 build.py \
 ```
 
 Verify before continuing:
-- `dist/liquid-glass/` contains `theme.txt`, `background.png`, `select_bkg_{w,c,e}.png`, `progress_bar_{w,c,e}.png`, `progress_highlight_{w,c,e}.png`, `icons/*.png`, and `*.pf2`.
+- `dist/liquid-glass/` contains `theme.txt`, `background.png`, `select_bkg_{w,c,e}.png`, `progress_bar_c.png`, `progress_highlight_c.png`, and `icons/*.png`.
 - Show `preview_local.png` (or share its path) and wait for the user's approval.
 
 ## Step 3 — Install (After User Approval)
