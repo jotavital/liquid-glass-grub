@@ -13,41 +13,121 @@ THEME_PARENT_DIR=""
 UNINSTALL="false"
 SKIP_BUILD="false"
 
-usage() {
-    cat <<EOF
-Uso: sudo ./install.sh [opções]
+# Setup ANSI colors (respect TTY and NO_COLOR)
+if [[ -t 1 && -z "${NO_COLOR:-}" ]]; then
+    BOLD=$'\033[1m'
+    DIM=$'\033[2m'
+    RESET=$'\033[0m'
+    CYAN=$'\033[36m'
+    MAGENTA=$'\033[35m'
+    GREEN=$'\033[32m'
+    YELLOW=$'\033[33m'
+    RED=$'\033[31m'
+else
+    BOLD=""
+    DIM=""
+    RESET=""
+    CYAN=""
+    MAGENTA=""
+    GREEN=""
+    YELLOW=""
+    RED=""
+fi
 
-Opções:
-  --wallpaper CAMINHO   Imagem de fundo personalizada (default: assets/wallpaper.png)
-  --resolution LxA      Resolução do tema e GRUB_GFXMODE (default: 1920x1080)
-  --items N             Número de itens visíveis no menu (default: 4)
-  --lang pt|en          Idioma dos textos da tela (default: pt)
-  --theme-dir DIR       Pasta pai de temas do GRUB (auto-detectada)
-  --skip-build          Instala o conteúdo já gerado em dist/liquid-glass
-  --uninstall           Remove o tema e restaura as chaves anteriores
-  -h, --help            Mostra esta ajuda
+print_banner() {
+    printf "\n"
+    printf "  ${MAGENTA}╭───────────────────────────────────────────╮${RESET}\n"
+    printf "  ${MAGENTA}│${RESET}  ${BOLD}liquid-glass-grub${RESET}                        ${MAGENTA}│${RESET}\n"
+    printf "  ${MAGENTA}│${RESET}  ${DIM}Liquid Glass theme installer for GRUB 2${RESET}  ${MAGENTA}│${RESET}\n"
+    printf "  ${MAGENTA}╰───────────────────────────────────────────╯${RESET}\n"
+    printf "\n"
+}
+
+step() {
+    printf "\n  ${CYAN}▸${RESET} ${BOLD}[%s] %s${RESET}\n" "$1" "$2"
+}
+
+ok() {
+    printf "    ${GREEN}✓${RESET} %s\n" "$1"
+}
+
+info() {
+    printf "    ${DIM}·${RESET} %s\n" "$1"
+}
+
+warn() {
+    printf "    ${YELLOW}!${RESET} %s\n" "$1" >&2
+}
+
+err() {
+    printf "\n  ${RED}✗ %s${RESET}\n\n" "$1" >&2
+}
+
+kv() {
+    printf "    ${DIM}%-13s${RESET} %s\n" "$1" "$2"
+}
+
+usage() {
+    print_banner
+    cat <<EOF
+  ${BOLD}Usage:${RESET}
+    sudo ./install.sh [options]
+
+  ${BOLD}Options:${RESET}
+    ${CYAN}--wallpaper PATH${RESET}   Custom background image ${DIM}(default: assets/wallpaper.png)${RESET}
+    ${CYAN}--resolution WxH${RESET}   Theme resolution & GRUB_GFXMODE ${DIM}(default: 1920x1080)${RESET}
+    ${CYAN}--items N${RESET}          Number of visible menu entries ${DIM}(default: 4)${RESET}
+    ${CYAN}--lang pt|en${RESET}       UI text language ${DIM}(default: pt)${RESET}
+    ${CYAN}--theme-dir DIR${RESET}    GRUB themes parent directory ${DIM}(auto-detected)${RESET}
+    ${CYAN}--skip-build${RESET}       Install prebuilt files from dist/liquid-glass
+    ${CYAN}--uninstall${RESET}        Remove theme and clean up /etc/default/grub
+    ${CYAN}-h, --help${RESET}         Show this help message
+
+  ${BOLD}Example:${RESET}
+    sudo ./install.sh --wallpaper ~/Pictures/bg.png --resolution 2560x1440 --items 3 --lang en
+
 EOF
 }
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --wallpaper)
+            if [[ $# -lt 2 ]]; then
+                err "Missing value for --wallpaper"
+                exit 1
+            fi
             WALLPAPER="$2"
             shift 2
             ;;
         --resolution)
+            if [[ $# -lt 2 ]]; then
+                err "Missing value for --resolution"
+                exit 1
+            fi
             RESOLUTION="$2"
             shift 2
             ;;
         --items)
+            if [[ $# -lt 2 ]]; then
+                err "Missing value for --items"
+                exit 1
+            fi
             ITEMS="$2"
             shift 2
             ;;
         --lang)
+            if [[ $# -lt 2 ]]; then
+                err "Missing value for --lang"
+                exit 1
+            fi
             LANG_CODE="$2"
             shift 2
             ;;
         --theme-dir)
+            if [[ $# -lt 2 ]]; then
+                err "Missing value for --theme-dir"
+                exit 1
+            fi
             THEME_PARENT_DIR="$2"
             shift 2
             ;;
@@ -64,7 +144,7 @@ while [[ $# -gt 0 ]]; do
             exit 0
             ;;
         *)
-            echo "Opção desconhecida: $1" >&2
+            err "Unknown option: $1"
             usage
             exit 1
             ;;
@@ -92,23 +172,57 @@ detect_theme_dir() {
 }
 
 run_grub_update() {
+    local tmp_log
+    tmp_log="$(mktemp)"
+
     if command -v update-grub >/dev/null 2>&1; then
-        update-grub
-        return
+        info "Running update-grub..."
+        if update-grub >"$tmp_log" 2>&1; then
+            sed "s/^/      ${DIM}/; s/$/${RESET}/" "$tmp_log"
+            rm -f "$tmp_log"
+            ok "GRUB configuration updated"
+            return
+        fi
+
+        sed "s/^/      /" "$tmp_log" >&2
+        rm -f "$tmp_log"
+        err "update-grub failed. Check the output above."
+        exit 1
     fi
 
     if command -v grub-mkconfig >/dev/null 2>&1 && [[ -d /boot/grub ]]; then
-        grub-mkconfig -o /boot/grub/grub.cfg
-        return
+        info "Running grub-mkconfig -o /boot/grub/grub.cfg..."
+        if grub-mkconfig -o /boot/grub/grub.cfg >"$tmp_log" 2>&1; then
+            sed "s/^/      ${DIM}/; s/$/${RESET}/" "$tmp_log"
+            rm -f "$tmp_log"
+            ok "GRUB configuration updated"
+            return
+        fi
+
+        sed "s/^/      /" "$tmp_log" >&2
+        rm -f "$tmp_log"
+        err "grub-mkconfig failed. Check the output above."
+        exit 1
     fi
 
     if command -v grub2-mkconfig >/dev/null 2>&1 && [[ -d /boot/grub2 ]]; then
-        grub2-mkconfig -o /boot/grub2/grub.cfg
-        return
+        info "Running grub2-mkconfig -o /boot/grub2/grub.cfg..."
+        if grub2-mkconfig -o /boot/grub2/grub.cfg >"$tmp_log" 2>&1; then
+            sed "s/^/      ${DIM}/; s/$/${RESET}/" "$tmp_log"
+            rm -f "$tmp_log"
+            ok "GRUB configuration updated"
+            return
+        fi
+
+        sed "s/^/      /" "$tmp_log" >&2
+        rm -f "$tmp_log"
+        err "grub2-mkconfig failed. Check the output above."
+        exit 1
     fi
 
-    echo "Aviso: não encontrei update-grub, grub-mkconfig nem grub2-mkconfig." >&2
-    echo "Rode manualmente o comando de atualização do GRUB da sua distro." >&2
+    rm -f "$tmp_log"
+    warn "Could not find update-grub, grub-mkconfig, or grub2-mkconfig."
+    warn "Please regenerate your GRUB config manually for your distribution."
 }
 
 set_grub_var() {
@@ -123,7 +237,8 @@ set_grub_var() {
 }
 
 if [[ "$EUID" -ne 0 ]]; then
-    echo "Este script precisa rodar como root. Use: sudo ./install.sh" >&2
+    print_banner
+    err "Root privileges are required. Please run: sudo ./install.sh"
     exit 1
 fi
 
@@ -131,26 +246,50 @@ DEST_PARENT="$(detect_theme_dir)"
 DEST_DIR="${DEST_PARENT}/${THEME_NAME}"
 BACKUP_FILE="${GRUB_DEFAULT_FILE}.liquid-glass.bak.$(date +%Y%m%d-%H%M%S)"
 
+print_banner
+
 if [[ "$UNINSTALL" == "true" ]]; then
+    kv "Action" "Uninstall"
+    kv "Target dir" "$DEST_DIR"
+
+    step "1/3" "Removing theme files"
     if [[ -d "$DEST_DIR" ]]; then
         rm -rf "$DEST_DIR"
-        echo "Tema removido de: $DEST_DIR"
+        ok "Removed $DEST_DIR"
+    else
+        info "Theme directory not found (already removed)"
     fi
 
+    step "2/3" "Cleaning /etc/default/grub"
     if [[ -f "$GRUB_DEFAULT_FILE" ]]; then
         cp "$GRUB_DEFAULT_FILE" "$BACKUP_FILE"
         sed -i '/^GRUB_THEME=.*liquid-glass/d' "$GRUB_DEFAULT_FILE"
-        echo "Backup salvo em: $BACKUP_FILE"
+        ok "Backup saved to $BACKUP_FILE"
+        ok "Removed GRUB_THEME entry"
+    else
+        warn "$GRUB_DEFAULT_FILE not found, skipping"
     fi
 
+    step "3/3" "Regenerating GRUB config"
     run_grub_update
-    echo "Desinstalação concluída."
+
+    printf "\n  ${GREEN}${BOLD}Done!${RESET} liquid-glass-grub has been uninstalled.\n\n"
     exit 0
 fi
 
 BUILD_DIR="${SCRIPT_DIR}/dist/${THEME_NAME}"
+DISPLAY_WALLPAPER="${WALLPAPER:-assets/wallpaper.png}"
 
-if [[ "$SKIP_BUILD" != "true" ]]; then
+kv "Resolution" "$RESOLUTION"
+kv "Menu items" "$ITEMS"
+kv "UI language" "$LANG_CODE"
+kv "Wallpaper" "$DISPLAY_WALLPAPER"
+kv "Target dir" "$DEST_DIR"
+
+step "1/4" "Preparing theme assets"
+if [[ "$SKIP_BUILD" == "true" ]]; then
+    info "Skipping build (using prebuilt dist/${THEME_NAME})"
+else
     BUILD_CMD=(
         python3 "${SCRIPT_DIR}/build.py"
         --resolution "$RESOLUTION"
@@ -163,32 +302,45 @@ if [[ "$SKIP_BUILD" != "true" ]]; then
         BUILD_CMD+=(--wallpaper "$WALLPAPER")
     fi
 
-    # Build using the invoking user when run via sudo so permissions stay tidy
+    info "Rendering Liquid Glass theme..."
     if [[ -n "${SUDO_USER:-}" ]]; then
-        sudo -u "$SUDO_USER" "${BUILD_CMD[@]}"
+        sudo -u "$SUDO_USER" "${BUILD_CMD[@]}" | sed "s/^/      ${DIM}/; s/$/${RESET}/"
     else
-        "${BUILD_CMD[@]}"
+        "${BUILD_CMD[@]}" | sed "s/^/      ${DIM}/; s/$/${RESET}/"
     fi
 fi
 
 if [[ ! -f "${BUILD_DIR}/theme.txt" ]]; then
-    echo "Erro: ${BUILD_DIR}/theme.txt não encontrado." >&2
+    err "Missing ${BUILD_DIR}/theme.txt — build did not complete."
     exit 1
 fi
+ok "Theme assets ready"
 
+step "2/4" "Installing theme files"
 mkdir -p "$DEST_DIR"
 rm -rf "${DEST_DIR:?}/"*
 cp -r "${BUILD_DIR}/." "$DEST_DIR/"
-echo "Tema copiado para: $DEST_DIR"
+ok "Copied theme to $DEST_DIR"
 
+step "3/4" "Updating /etc/default/grub"
 cp "$GRUB_DEFAULT_FILE" "$BACKUP_FILE"
-echo "Backup salvo em: $BACKUP_FILE"
+ok "Backup saved to $BACKUP_FILE"
 
 set_grub_var "GRUB_THEME" "\"${DEST_DIR}/theme.txt\""
 set_grub_var "GRUB_GFXMODE" "${RESOLUTION},auto"
+ok "Set GRUB_THEME=\"${DEST_DIR}/theme.txt\""
+ok "Set GRUB_GFXMODE=${RESOLUTION},auto"
 
+step "4/4" "Regenerating GRUB config"
 run_grub_update
 
-echo ""
-echo "Instalação concluída!"
-echo "Reinicie o computador para visualizar o tema Liquid Glass no GRUB."
+printf "\n"
+printf "  ${GREEN}╭───────────────────────────────────────────╮${RESET}\n"
+printf "  ${GREEN}│${RESET}  ${BOLD}Installation complete!${RESET}                   ${GREEN}│${RESET}\n"
+printf "  ${GREEN}╰───────────────────────────────────────────╯${RESET}\n"
+printf "\n"
+printf "  ${BOLD}Next steps:${RESET}\n"
+printf "    ${CYAN}·${RESET} Reboot to see your new Liquid Glass GRUB menu.\n"
+printf "    ${CYAN}·${RESET} Optional (dual-boot): ${DIM}sudo ./scripts/setup-entries.sh --dry-run${RESET}\n"
+printf "    ${CYAN}·${RESET} Rollback anytime:     ${DIM}sudo ./install.sh --uninstall${RESET}\n"
+printf "\n"
