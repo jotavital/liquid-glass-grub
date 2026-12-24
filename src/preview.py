@@ -30,7 +30,11 @@ def build_preview_image(
         (layout.menu_h + layout.item_gap) // (layout.item_h + layout.item_gap),
     )
 
-    if layout.num_items == 4 and visible_rows >= 4:
+    if layout.target == "ventoy":
+        pool = strings["ventoy_sample_items"]
+        items = [pool[i % len(pool)] for i in range(visible_rows)]
+        selected_idx = min(1, visible_rows - 1)
+    elif layout.num_items == 4 and visible_rows >= 4:
         items = strings["sample_items_4"]
         selected_idx = 2
     else:
@@ -88,27 +92,28 @@ def build_preview_image(
         ty = ry + (layout.item_h - th) / 2.0 - bbox[1]
         draw.text((tx, ty), label, font=cur_font, fill=color)
 
-    # Centered countdown label inside compact bottom pill
-    status_text = strings["countdown_sample"]
-    s_bbox = font_status.getbbox(status_text)
-    sw = s_bbox[2] - s_bbox[0]
-    sh = s_bbox[3] - s_bbox[1]
-    sx = layout.pill_x + (layout.pill_w - sw) / 2.0 - s_bbox[0]
-    sy = layout.pill_y + (layout.pill_h - sh) / 2.0 - s_bbox[1]
-    draw.text((sx, sy), status_text, font=font_status, fill=status_color)
+    if layout.target != "ventoy":
+        # Centered countdown label inside compact bottom pill
+        status_text = strings["countdown_sample"]
+        s_bbox = font_status.getbbox(status_text)
+        sw = s_bbox[2] - s_bbox[0]
+        sh = s_bbox[3] - s_bbox[1]
+        sx = layout.pill_x + (layout.pill_w - sw) / 2.0 - s_bbox[0]
+        sy = layout.pill_y + (layout.pill_h - sh) / 2.0 - s_bbox[1]
+        draw.text((sx, sy), status_text, font=font_status, fill=status_color)
 
-    # Full-width 3px hairline progress bar flush along the top edge (70% preview)
-    bar_line_h = layout.top_bar_h
-    fill_w = int(round(layout.width * 0.70))
+        # Full-width 3px hairline progress bar flush along the top edge (70% preview)
+        bar_line_h = layout.top_bar_h
+        fill_w = int(round(layout.width * 0.70))
 
-    if top_bar_mode == "light":
-        draw.rectangle((0, 0, layout.width - 1, bar_line_h - 1), fill=(18, 20, 36, 42))
-        draw.rectangle((0, 0, fill_w - 1, bar_line_h - 1), fill=(18, 20, 36, 215))
-        draw.rectangle((0, bar_line_h, fill_w - 1, bar_line_h), fill=(18, 20, 36, 68))
-    else:
-        draw.rectangle((0, 0, layout.width - 1, bar_line_h - 1), fill=(255, 255, 255, 36))
-        draw.rectangle((0, 0, fill_w - 1, bar_line_h - 1), fill=(240, 238, 255, 245))
-        draw.rectangle((0, bar_line_h, fill_w - 1, bar_line_h), fill=(210, 204, 255, 90))
+        if top_bar_mode == "light":
+            draw.rectangle((0, 0, layout.width - 1, bar_line_h - 1), fill=(18, 20, 36, 42))
+            draw.rectangle((0, 0, fill_w - 1, bar_line_h - 1), fill=(18, 20, 36, 215))
+            draw.rectangle((0, bar_line_h, fill_w - 1, bar_line_h), fill=(18, 20, 36, 68))
+        else:
+            draw.rectangle((0, 0, layout.width - 1, bar_line_h - 1), fill=(255, 255, 255, 36))
+            draw.rectangle((0, 0, fill_w - 1, bar_line_h - 1), fill=(240, 238, 255, 245))
+            draw.rectangle((0, bar_line_h, fill_w - 1, bar_line_h), fill=(210, 204, 255, 90))
 
     preview.alpha_composite(overlay)
 

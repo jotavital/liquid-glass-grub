@@ -85,7 +85,21 @@ python3 build.py \
 | `--font-regular` | auto | Custom `.ttf` file for static shortcut labels on `background.png` (`build.py`) |
 | `--font-semibold` | auto | Custom `.ttf` file for static header and keycaps on `background.png` (`build.py`) |
 | `--preview` | — | Save a 1:1 PNG preview before installing (`build.py`) |
+| `--ventoy` | — | Generate a Ventoy USB bundle (`themes/liquid-glass` + `ventoy.json`, Ventoy keycaps, no timeout bar) (`build.py`) |
+| `--ventoy-dir` | auto | Target mounted Ventoy USB path for interactive copy (`build.py`) |
 | `--skip-build` | — | Install prebuilt output from `dist/liquid-glass` (`install.sh`) |
+
+## Ventoy USB Support
+
+Generate a Ventoy-tailored Liquid Glass bundle (no timeout pill/bar, centered card, `↑ ↓ Enter F2 F5` Ventoy keycaps, and a ready-to-use `ventoy.json` with automatic ISO icon matching via `menu_class`):
+
+![liquid-glass-grub Ventoy preview](assets/preview-ventoy-en.png)
+
+```bash
+python3 build.py --ventoy --resolution 1920x1080 --items 4 --lang en
+```
+
+When a mounted Ventoy USB drive is detected (or passed via `--ventoy-dir /media/$USER/Ventoy`), the script asks for confirmation before copying the theme to `/ventoy/themes/liquid-glass/` and safely merging `ventoy.json` (with an automatic backup of any existing `ventoy.json`). If you decline or no USB is mounted, it prints the exact copy commands instead.
 
 ## Saved Wallpaper Library
 

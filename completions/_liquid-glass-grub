@@ -62,6 +62,8 @@ _liquid_glass_grub() {
                 '--theme[Glass and text contrast mode]:mode:(auto dark light)' \
                 '--output[Output theme directory]:directory:_files -/' \
                 '--preview[Optional 1:1 preview PNG path]:output file:_files' \
+                '--ventoy[Build a Ventoy USB theme bundle with ventoy.json]' \
+                '--ventoy-dir[Mounted Ventoy USB drive path]:directory:_files -/' \
                 '--font-regular[Custom TTF for static shortcut labels]:font file:_files' \
                 '--font-semibold[Custom TTF for static header and keycaps]:font file:_files' \
                 '--list-wallpapers[List saved wallpapers and exit]' \

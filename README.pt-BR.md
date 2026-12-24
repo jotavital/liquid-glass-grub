@@ -85,7 +85,21 @@ python3 build.py \
 | `--font-regular` | auto | Arquivo `.ttf` personalizado para os rótulos estáticos dos atalhos no `background.png` (`build.py`) |
 | `--font-semibold` | auto | Arquivo `.ttf` personalizado para o cabeçalho e teclas estáticas no `background.png` (`build.py`) |
 | `--preview` | — | Salva uma imagem PNG fiel 1:1 antes de instalar (`build.py`) |
+| `--ventoy` | — | Gera um pacote próprio para Ventoy (`themes/liquid-glass` + `ventoy.json`, teclas do Ventoy, sem barra de timeout) (`build.py`) |
+| `--ventoy-dir` | auto | Caminho do pendrive Ventoy montado para cópia interativa (`build.py`) |
 | `--skip-build` | — | Instala diretamente o conteúdo já gerado em `dist/liquid-glass` (`install.sh`) |
+
+## Suporte a Ventoy (Pendrive Multiboot)
+
+Gere um pacote Liquid Glass adaptado para o **Ventoy** (card centralizado sem pílula/barra de timeout, teclas `↑ ↓ Enter F2 F5` do Ventoy e `ventoy.json` pronto com `menu_class` para exibir ícones automaticamente nas suas ISOs):
+
+![Preview Ventoy do liquid-glass-grub](assets/preview-ventoy.png)
+
+```bash
+python3 build.py --ventoy --resolution 1920x1080 --items 4 --lang pt
+```
+
+Se houver um pendrive Ventoy montado (ou informado via `--ventoy-dir /media/$USER/Ventoy`), o script pede confirmação antes de copiar para `/ventoy/themes/liquid-glass/` e fazer o merge seguro do `ventoy.json` (criando backup automático caso você já tenha um `ventoy.json`). Se recusar ou não houver pendrive conectado, ele exibe os comandos exatos de cópia manual.
 
 ## Biblioteca de Wallpapers Salvos
 

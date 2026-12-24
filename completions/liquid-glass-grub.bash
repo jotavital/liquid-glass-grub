@@ -86,7 +86,7 @@ _liquid_glass_build() {
     cur="${COMP_WORDS[COMP_CWORD]}"
     prev="${COMP_WORDS[COMP_CWORD-1]}"
 
-    opts="--wallpaper --resolution --items --lang --theme --output --preview --font-regular --font-semibold --list-wallpapers --remove-wallpaper --no-save --help -h"
+    opts="--wallpaper --resolution --items --lang --theme --output --preview --ventoy --ventoy-dir --font-regular --font-semibold --list-wallpapers --remove-wallpaper --no-save --help -h"
 
     case "$prev" in
         --wallpaper)
@@ -106,7 +106,7 @@ _liquid_glass_build() {
             COMPREPLY=( $(compgen -f -- "$cur") )
             return 0
             ;;
-        --output)
+        --output|--ventoy-dir)
             local IFS=$'\n'
             COMPREPLY=( $(compgen -d -- "$cur") )
             return 0

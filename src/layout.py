@@ -8,6 +8,7 @@ from dataclasses import dataclass
 I18N: dict[str, dict] = {
     "pt": {
         "header": "ESCOLHA O SISTEMA",
+        "ventoy_header": "SELECIONAR IMAGEM",
         "countdown": "Iniciando em %ds",
         "countdown_sample": "Iniciando em 8s",
         "shortcuts": [
@@ -15,6 +16,12 @@ I18N: dict[str, dict] = {
             (["Enter"], "Iniciar"),
             (["E"], "Editar"),
             (["C"], "Console"),
+        ],
+        "ventoy_shortcuts": [
+            (["↑", "↓"], "Navegar"),
+            (["Enter"], "Iniciar"),
+            (["F2"], "Explorar"),
+            (["F5"], "Ferramentas"),
         ],
         "sample_items_4": [
             ("Zorin OS", "zorin"),
@@ -30,9 +37,18 @@ I18N: dict[str, dict] = {
             ("Fedora", "fedora"),
             ("Arch Linux", "arch"),
         ],
+        "ventoy_sample_items": [
+            ("Zorin-OS-18.1-Core-64-bit.iso", "zorin"),
+            ("Windows11_Client_x64.iso", "windows"),
+            ("Ubuntu-24.04-Desktop-amd64.iso", "ubuntu"),
+            ("Fedora-Workstation-Live.iso", "fedora"),
+            ("ArchLinux-x86_64.iso", "arch"),
+            ("Debian-12-netinst.iso", "debian"),
+        ],
     },
     "en": {
         "header": "CHOOSE SYSTEM",
+        "ventoy_header": "SELECT IMAGE",
         "countdown": "Booting in %ds",
         "countdown_sample": "Booting in 8s",
         "shortcuts": [
@@ -40,6 +56,12 @@ I18N: dict[str, dict] = {
             (["Enter"], "Boot"),
             (["E"], "Edit"),
             (["C"], "Console"),
+        ],
+        "ventoy_shortcuts": [
+            (["↑", "↓"], "Navigate"),
+            (["Enter"], "Boot"),
+            (["F2"], "Browse"),
+            (["F5"], "Tools"),
         ],
         "sample_items_4": [
             ("Zorin OS", "zorin"),
@@ -55,6 +77,14 @@ I18N: dict[str, dict] = {
             ("Arch Linux", "arch"),
             ("Debian", "debian"),
         ],
+        "ventoy_sample_items": [
+            ("Zorin-OS-18.1-Core-64-bit.iso", "zorin"),
+            ("Windows11_Client_x64.iso", "windows"),
+            ("Ubuntu-24.04-Desktop-amd64.iso", "ubuntu"),
+            ("Fedora-Workstation-Live.iso", "fedora"),
+            ("ArchLinux-x86_64.iso", "arch"),
+            ("Debian-12-netinst.iso", "debian"),
+        ],
     },
 }
 
@@ -68,6 +98,7 @@ class ThemeLayout:
     scale: float
     num_items: int
     lang: str
+    target: str
 
     card_x: int
     card_y: int
@@ -118,16 +149,21 @@ def compute_layout(
     height: int,
     num_items: int,
     lang: str = "pt",
+    target: str = "grub",
 ) -> ThemeLayout:
     """Compute proportional pixel-exact layout for any resolution and item count."""
     if lang not in I18N:
         raise ValueError(f"Unsupported language: {lang}. Use 'pt' or 'en'.")
+
+    if target not in ("grub", "ventoy"):
+        raise ValueError(f"Unsupported target: {target}. Use 'grub' or 'ventoy'.")
 
     if num_items < 1:
         raise ValueError("--items must be >= 1.")
 
     s = height / 1080.0
     sc = lambda v: int(round(v * s))  # noqa: E731
+    is_ventoy = target == "ventoy"
 
     card_w = min(sc(700), width - sc(80))
     card_r = sc(38)
@@ -138,9 +174,9 @@ def compute_layout(
     bottom_pad = sc(28)
 
     pill_w = min(sc(228), width - sc(120))
-    pill_h = sc(52)
+    pill_h = 0 if is_ventoy else sc(52)
     pill_r = pill_h // 2
-    card_pill_gap = sc(34)
+    card_pill_gap = 0 if is_ventoy else sc(34)
     shortcuts_y = height - sc(74)
 
     # Ensure the combined (card + gap + pill) block never collides with the shortcuts bar
@@ -206,6 +242,7 @@ def compute_layout(
         scale=s,
         num_items=num_items,
         lang=lang,
+        target=target,
         card_x=card_x,
         card_y=card_y,
         card_w=card_w,
@@ -269,7 +306,7 @@ def generate_theme_txt(layout: ThemeLayout, mode: str = "dark") -> str:
         selected_item_color = "#FFFFFF"
         label_color = "#ECEAFD"
 
-    return f"""# Liquid Glass GRUB 2 Theme
+    base = f"""# Liquid Glass GRUB 2 Theme ({layout.target})
 # Generated for {layout.width}x{layout.height} ({layout.num_items} items, lang={layout.lang}, theme={mode})
 
 title-text: ""
@@ -298,7 +335,12 @@ terminal-border: "0"
     selected_item_pixmap_style = "select_bkg_*.png"
     scrollbar = {"true" if layout.enable_scrollbar else "false"}
 }}
+"""
 
+    if layout.target == "ventoy":
+        return base
+
+    return base + f"""
 # Dynamic countdown label inside compact bottom Liquid Glass pill
 + label {{
     id = "__timeout__"
