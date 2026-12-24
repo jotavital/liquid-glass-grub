@@ -74,15 +74,33 @@ python3 build.py \
 
 | Flag | Default | Description |
 | --- | --- | --- |
-| `--wallpaper` | `assets/wallpaper.png` | Custom background image (auto-cropped to target aspect ratio) |
+| `--wallpaper` | auto / preset | Image path or saved wallpaper ID (opens an interactive `↑`/`↓` picker if omitted) |
 | `--resolution` | `1920x1080` | Native display resolution (`WIDTHxHEIGHT`) |
 | `--items` | `4` | Visible boot menu entries (dynamically sizes the glass card) |
 | `--lang` | `pt` | UI copy language (`pt` or `en`) |
 | `--theme` | `auto` | Contrast mode (`auto` detects from wallpaper luminance, or force `dark` / `light`) |
+| `--list-wallpapers` | — | List saved wallpapers in your local library and exit |
+| `--remove-wallpaper` | — | Remove a saved wallpaper by ID or index |
+| `--no-save` | — | Skip saving the built wallpaper to the local library |
 | `--font-regular` | auto | Custom `.ttf` file for static shortcut labels on `background.png` (`build.py`) |
 | `--font-semibold` | auto | Custom `.ttf` file for static header and keycaps on `background.png` (`build.py`) |
 | `--preview` | — | Save a 1:1 PNG preview before installing (`build.py`) |
 | `--skip-build` | — | Install prebuilt output from `dist/liquid-glass` (`install.sh`) |
+
+## Saved Wallpaper Library
+
+Every custom wallpaper that builds successfully is saved locally in `~/.local/share/liquid-glass-grub/wallpapers/` (deduplicated by SHA-256, never committed to Git). Running `sudo ./install.sh` or `python3 build.py` without `--wallpaper` opens an interactive `↑`/`↓` menu so you can rebuild from previously used wallpapers even if you deleted the original files.
+
+```bash
+# List saved wallpapers
+./install.sh --list-wallpapers
+
+# Rebuild using a saved ID (or index)
+sudo ./install.sh --wallpaper sunset-ridge-8b2f10
+
+# Remove a saved wallpaper
+./install.sh --remove-wallpaper sunset-ridge-8b2f10
+```
 
 ## Install with an AI CLI Agent (Claude Code, Antigravity/AGY, Codex)
 

@@ -157,6 +157,9 @@ def refract_roi(
 
         return src_x, src_y
 
+    cols = max(1, min(cols, w // 2))
+    rows = max(1, min(rows, h // 2))
+
     mesh = []
     step_x = w / cols
     step_y = h / rows
@@ -166,10 +169,16 @@ def refract_roi(
         y1 = (row + 1) * step_y if row < rows - 1 else float(h)
         iy0, iy1 = int(round(y0)), int(round(y1))
 
+        if iy1 <= iy0:
+            continue
+
         for col in range(cols):
             x0 = col * step_x
             x1 = (col + 1) * step_x if col < cols - 1 else float(w)
             ix0, ix1 = int(round(x0)), int(round(x1))
+
+            if ix1 <= ix0:
+                continue
 
             ul = sample_point(x0, y0)
             ll = sample_point(x0, y1)

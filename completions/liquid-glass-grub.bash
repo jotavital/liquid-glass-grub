@@ -1,19 +1,44 @@
 # Bash tab-completion for liquid-glass-grub scripts
 
+_liquid_glass_saved_wallpapers() {
+    local index_file="${XDG_DATA_HOME:-$HOME/.local/share}/liquid-glass-grub/wallpapers/index.json"
+    if [[ ! -f "$index_file" ]]; then
+        return 0
+    fi
+
+    python3 -c '
+import json, sys
+try:
+    data = json.load(open(sys.argv[1], encoding="utf-8"))
+    print("\n".join(e.get("id", "") for e in data if isinstance(e, dict) and e.get("id")))
+except Exception:
+    pass
+' "$index_file" 2>/dev/null
+}
+
 _liquid_glass_install() {
-    local cur prev opts
+    local cur prev opts saved
     COMPREPLY=()
     cur="${COMP_WORDS[COMP_CWORD]}"
     prev="${COMP_WORDS[COMP_CWORD-1]}"
 
-    opts="--wallpaper --resolution --items --lang --theme --theme-dir --skip-build --uninstall --help -h"
+    opts="--wallpaper --resolution --items --lang --theme --theme-dir --list-wallpapers --remove-wallpaper --no-save --skip-build --uninstall --help -h"
 
     case "$prev" in
         --wallpaper)
-            COMPREPLY=( $(compgen -f -- "$cur") )
+            local IFS=$'\n'
+            saved="$(_liquid_glass_saved_wallpapers)"
+            COMPREPLY=( $(compgen -f -- "$cur") $(compgen -W "$saved" -- "$cur") )
+            return 0
+            ;;
+        --remove-wallpaper)
+            local IFS=$'\n'
+            saved="$(_liquid_glass_saved_wallpapers)"
+            COMPREPLY=( $(compgen -W "$saved" -- "$cur") )
             return 0
             ;;
         --theme-dir)
+            local IFS=$'\n'
             COMPREPLY=( $(compgen -d -- "$cur") )
             return 0
             ;;
@@ -56,19 +81,33 @@ _liquid_glass_setup_entries() {
 }
 
 _liquid_glass_build() {
-    local cur prev opts
+    local cur prev opts saved
     COMPREPLY=()
     cur="${COMP_WORDS[COMP_CWORD]}"
     prev="${COMP_WORDS[COMP_CWORD-1]}"
 
-    opts="--wallpaper --resolution --items --lang --theme --output --preview --font-regular --font-semibold --help -h"
+    opts="--wallpaper --resolution --items --lang --theme --output --preview --font-regular --font-semibold --list-wallpapers --remove-wallpaper --no-save --help -h"
 
     case "$prev" in
-        --wallpaper|--preview|--font-regular|--font-semibold)
+        --wallpaper)
+            local IFS=$'\n'
+            saved="$(_liquid_glass_saved_wallpapers)"
+            COMPREPLY=( $(compgen -f -- "$cur") $(compgen -W "$saved" -- "$cur") )
+            return 0
+            ;;
+        --remove-wallpaper)
+            local IFS=$'\n'
+            saved="$(_liquid_glass_saved_wallpapers)"
+            COMPREPLY=( $(compgen -W "$saved" -- "$cur") )
+            return 0
+            ;;
+        --preview|--font-regular|--font-semibold)
+            local IFS=$'\n'
             COMPREPLY=( $(compgen -f -- "$cur") )
             return 0
             ;;
         --output)
+            local IFS=$'\n'
             COMPREPLY=( $(compgen -d -- "$cur") )
             return 0
             ;;

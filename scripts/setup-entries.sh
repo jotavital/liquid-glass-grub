@@ -1,12 +1,27 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-GRUB_CFG="/boot/grub/grub.cfg"
+GRUB_CFG=""
 GRUB_DEFAULT_FILE="/etc/default/grub"
 LINUX_10_FILE="/etc/grub.d/10_linux"
 CUSTOM_FILE="/etc/grub.d/40_custom"
 OS_PROBER_FILE="/etc/grub.d/30_os-prober"
 UEFI_FILE="/etc/grub.d/30_uefi-firmware"
+
+detect_grub_cfg() {
+    for candidate in /boot/grub/grub.cfg /boot/grub2/grub.cfg; do
+        if [[ -f "$candidate" ]]; then
+            echo "$candidate"
+            return
+        fi
+    done
+
+    if [[ -d /boot/grub2 ]]; then
+        echo "/boot/grub2/grub.cfg"
+    else
+        echo "/boot/grub/grub.cfg"
+    fi
+}
 
 BACKUP_DIR="/var/backups/liquid-glass-grub"
 MARKER_BEGIN="# >>> liquid-glass-grub custom entries >>>"
@@ -135,11 +150,37 @@ set_grub_var() {
     local key="$1"
     local value="$2"
 
-    if grep -qE "^#?${key}=" "$GRUB_DEFAULT_FILE"; then
-        sed -i "s|^#\?${key}=.*|${key}=${value}|" "$GRUB_DEFAULT_FILE"
-    else
-        echo "${key}=${value}" >> "$GRUB_DEFAULT_FILE"
-    fi
+    python3 - "$GRUB_DEFAULT_FILE" "$key" "$value" <<'PY'
+import re
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+key, value = sys.argv[2], sys.argv[3]
+lines = path.read_text(encoding="utf-8").splitlines()
+
+active_re = re.compile(rf"^{re.escape(key)}=")
+comment_re = re.compile(rf"^#\s*{re.escape(key)}=")
+
+replaced = False
+for i, line in enumerate(lines):
+    if active_re.match(line):
+        lines[i] = f"{key}={value}"
+        replaced = True
+        break
+
+if not replaced:
+    for i, line in enumerate(lines):
+        if comment_re.match(line):
+            lines[i] = f"{key}={value}"
+            replaced = True
+            break
+
+if not replaced:
+    lines.append(f"{key}={value}")
+
+path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+PY
 }
 
 run_grub_update() {
@@ -160,14 +201,42 @@ run_grub_update() {
         exit 1
     fi
 
+    if command -v grub-mkconfig >/dev/null 2>&1 && [[ -d /boot/grub ]]; then
+        info "Running grub-mkconfig -o /boot/grub/grub.cfg..."
+        if grub-mkconfig -o /boot/grub/grub.cfg >"$tmp_log" 2>&1; then
+            sed "s/^/      ${DIM}/; s/$/${RESET}/" "$tmp_log"
+            rm -f "$tmp_log"
+            return
+        fi
+
+        sed "s/^/      /" "$tmp_log" >&2
+        rm -f "$tmp_log"
+        err "grub-mkconfig failed. Check the output above."
+        exit 1
+    fi
+
+    if command -v grub2-mkconfig >/dev/null 2>&1 && [[ -d /boot/grub2 ]]; then
+        info "Running grub2-mkconfig -o /boot/grub2/grub.cfg..."
+        if grub2-mkconfig -o /boot/grub2/grub.cfg >"$tmp_log" 2>&1; then
+            sed "s/^/      ${DIM}/; s/$/${RESET}/" "$tmp_log"
+            rm -f "$tmp_log"
+            return
+        fi
+
+        sed "s/^/      /" "$tmp_log" >&2
+        rm -f "$tmp_log"
+        err "grub2-mkconfig failed. Check the output above."
+        exit 1
+    fi
+
     rm -f "$tmp_log"
-    err "update-grub not found."
+    err "Could not find update-grub, grub-mkconfig, or grub2-mkconfig."
     exit 1
 }
 
 print_grub_entries() {
     printf "\n  ${BOLD}GRUB menu entries:${RESET}\n"
-    grep -E "^menuentry |^submenu " "$GRUB_CFG" | nl -v 0 | sed -E "s/^[[:space:]]*([0-9]+)[[:space:]]+(menuentry|submenu) '([^']+)'.*/    ${CYAN}\1${RESET}  \3/"
+    grep -E "^menuentry |^submenu " "$GRUB_CFG" | nl -v 0 | sed -E "s/^[[:space:]]*([0-9]+)[[:space:]]+(menuentry|submenu) ['\"]([^'\"]+)['\"].*/    ${CYAN}\1${RESET}  \3/"
     printf "\n"
 }
 
@@ -240,7 +309,7 @@ from pathlib import Path
 
 cfg = Path(sys.argv[1]).read_text(encoding="utf-8", errors="replace")
 pattern = re.compile(
-    r"menuentry\s+'[^']*Windows[^']*'[^{]*\{(.*?)\n\}",
+    r"menuentry\s+['\"][^'\"]*Windows[^'\"]*['\"][^{]*\{(.*?)\n\}",
     re.IGNORECASE | re.DOTALL,
 )
 match = pattern.search(cfg)
@@ -253,11 +322,19 @@ print(body)
 PY
 }
 
+if [[ "$WINDOWS_LABEL" == *"'"* || "$BIOS_LABEL" == *"'"* ]]; then
+    print_banner
+    err "Labels cannot contain single quotes (')."
+    exit 1
+fi
+
 if [[ "$EUID" -ne 0 ]]; then
     print_banner
     err "Root privileges are required. Please run: sudo ./scripts/setup-entries.sh"
     exit 1
 fi
+
+GRUB_CFG="$(detect_grub_cfg)"
 
 print_banner
 

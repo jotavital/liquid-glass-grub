@@ -1,15 +1,46 @@
 #compdef ./install.sh install.sh ./scripts/setup-entries.sh setup-entries.sh ./build.py build.py
 
+_liquid_glass_saved_wallpapers() {
+    local index_file="${XDG_DATA_HOME:-$HOME/.local/share}/liquid-glass-grub/wallpapers/index.json"
+    local -a ids
+
+    if [[ -f "$index_file" ]]; then
+        ids=(${(f)"$(python3 -c '
+import json, sys
+try:
+    data = json.load(open(sys.argv[1], encoding="utf-8"))
+    for e in data:
+        if isinstance(e, dict) and e.get("id"):
+            print(e["id"])
+except Exception:
+    pass
+' "$index_file" 2>/dev/null)"})
+    fi
+
+    if (( ${#ids[@]} > 0 )); then
+        _describe 'saved wallpaper' ids
+    fi
+}
+
+_liquid_glass_wallpaper_arg() {
+    _alternative \
+        'files:image file:_files' \
+        'saved:saved wallpaper:_liquid_glass_saved_wallpapers'
+}
+
 _liquid_glass_grub() {
     case "${service:t}" in
         install.sh)
             _arguments \
-                '--wallpaper[Custom background image]:image file:_files' \
+                '--wallpaper[Image path or saved wallpaper ID]:wallpaper:_liquid_glass_wallpaper_arg' \
                 '--resolution[Theme resolution and GRUB_GFXMODE]:resolution:(1920x1080 2560x1440 3840x2160 1280x720)' \
                 '--items[Number of visible menu entries]:count:(2 3 4 5 6)' \
                 '--lang[UI text language]:language:(pt en)' \
                 '--theme[Glass and text contrast mode]:mode:(auto dark light)' \
                 '--theme-dir[GRUB themes parent directory]:directory:_files -/' \
+                '--list-wallpapers[List saved wallpapers and exit]' \
+                '--remove-wallpaper[Remove a saved wallpaper by ID or index]:id:_liquid_glass_saved_wallpapers' \
+                '--no-save[Do not save wallpaper to local library]' \
                 '--skip-build[Install prebuilt files from dist/liquid-glass]' \
                 '--uninstall[Remove theme and clean up /etc/default/grub]' \
                 '(-h --help)'{-h,--help}'[Show help message]'
@@ -24,7 +55,7 @@ _liquid_glass_grub() {
             ;;
         build.py)
             _arguments \
-                '--wallpaper[Custom background image]:image file:_files' \
+                '--wallpaper[Image path or saved wallpaper ID]:wallpaper:_liquid_glass_wallpaper_arg' \
                 '--resolution[Target resolution]:resolution:(1920x1080 2560x1440 3840x2160 1280x720)' \
                 '--items[Number of visible menu entries]:count:(2 3 4 5 6)' \
                 '--lang[UI text language]:language:(pt en)' \
@@ -33,6 +64,9 @@ _liquid_glass_grub() {
                 '--preview[Optional 1:1 preview PNG path]:output file:_files' \
                 '--font-regular[Custom TTF for static shortcut labels]:font file:_files' \
                 '--font-semibold[Custom TTF for static header and keycaps]:font file:_files' \
+                '--list-wallpapers[List saved wallpapers and exit]' \
+                '--remove-wallpaper[Remove a saved wallpaper by ID or index]:id:_liquid_glass_saved_wallpapers' \
+                '--no-save[Do not save wallpaper to local library]' \
                 '(-h --help)'{-h,--help}'[Show help message]'
             ;;
     esac

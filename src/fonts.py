@@ -7,6 +7,9 @@ from pathlib import Path
 FONT_SEARCH_ROOTS = (
     Path("/usr/share/fonts"),
     Path("/usr/local/share/fonts"),
+    Path("/System/Library/Fonts"),
+    Path("/Library/Fonts"),
+    Path("C:/Windows/Fonts"),
 )
 
 REGULAR_CANDIDATES = (
@@ -18,6 +21,9 @@ REGULAR_CANDIDATES = (
     "Roboto-Regular.ttf",
     "NotoSans-Regular.ttf",
     "DejaVuSans.ttf",
+    "segoeui.ttf",
+    "SFNS.ttf",
+    "arial.ttf",
 )
 
 SEMIBOLD_CANDIDATES = (
@@ -29,6 +35,8 @@ SEMIBOLD_CANDIDATES = (
     "Roboto-Bold.ttf",
     "NotoSans-Bold.ttf",
     "DejaVuSans-Bold.ttf",
+    "segoeuib.ttf",
+    "arialbd.ttf",
 )
 
 
@@ -40,11 +48,12 @@ def _find_first_font(candidates: tuple[str, ...]) -> Path | None:
             continue
 
         for path in root.rglob("*.ttf"):
-            index.setdefault(path.name, path)
+            index.setdefault(path.name.lower(), path)
 
     for name in candidates:
-        if name in index:
-            return index[name]
+        found = index.get(name.lower())
+        if found is not None:
+            return found
 
     return None
 
@@ -57,18 +66,18 @@ def find_system_fonts(
     if custom_regular:
         regular = Path(custom_regular).expanduser().resolve()
         if not regular.is_file():
-            raise FileNotFoundError(f"Fonte regular não encontrada: {regular}")
+            raise FileNotFoundError(f"Regular font file not found: {regular}")
     else:
         regular = _find_first_font(REGULAR_CANDIDATES)
         if regular is None:
             raise FileNotFoundError(
-                "Nenhuma fonte TTF adequada encontrada em /usr/share/fonts. Use --font-regular."
+                "No suitable TTF font found in system font directories. Pass --font-regular."
             )
 
     if custom_semibold:
         semibold = Path(custom_semibold).expanduser().resolve()
         if not semibold.is_file():
-            raise FileNotFoundError(f"Fonte semibold não encontrada: {semibold}")
+            raise FileNotFoundError(f"SemiBold font file not found: {semibold}")
     else:
         semibold = _find_first_font(SEMIBOLD_CANDIDATES) or regular
 

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import sys
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
@@ -13,12 +14,21 @@ from src.glass import (
     prepare_wallpaper,
     render_keycap_pill,
     render_liquid_glass_panel,
-    render_selection_pill,
     render_selection_slices,
     render_top_progress_slices,
 )
 from src.icons import generate_all_icons
 from src.layout import I18N, ThemeLayout, compute_layout, generate_theme_txt
+from src.picker import DEFAULT_CHOICE, pick_wallpaper_interactive
+from src.preview import build_preview_image
+from src.wallpapers import (
+    format_relative_time,
+    get_library_dir,
+    list_wallpapers,
+    remove_wallpaper,
+    resolve_wallpaper,
+    save_wallpaper,
+)
 
 PROJECT_ROOT = Path(__file__).resolve().parent
 DEFAULT_WALLPAPER = PROJECT_ROOT / "assets" / "wallpaper.png"
@@ -29,12 +39,15 @@ def parse_resolution(value: str) -> tuple[int, int]:
     parts = value.lower().strip().split("x")
 
     if len(parts) != 2:
-        raise ValueError(f"Resolução inválida: {value}. Use formato LARGURAxALTURA (ex: 1920x1080).")
+        raise ValueError(f"Invalid resolution: '{value}'. Use WIDTHxHEIGHT (e.g. 1920x1080).")
 
-    w, h = int(parts[0]), int(parts[1])
+    try:
+        w, h = int(parts[0]), int(parts[1])
+    except ValueError as exc:
+        raise ValueError(f"Invalid resolution: '{value}'. Use WIDTHxHEIGHT (e.g. 1920x1080).") from exc
 
     if w < 640 or h < 480:
-        raise ValueError("A resolução mínima suportada é 640x480.")
+        raise ValueError("Minimum supported resolution is 640x480.")
 
     return w, h
 
@@ -302,108 +315,6 @@ def build_background(
     return canvas
 
 
-def build_preview_image(
-    background: Image.Image,
-    layout: ThemeLayout,
-    icons_dir: Path,
-    font_regular: Path,
-    font_semibold: Path,
-    card_mode: str = "dark",
-    top_bar_mode: str = "dark",
-) -> Image.Image:
-    """Render a faithful 1:1 preview matching the exact theme.txt coordinates."""
-    preview = background.copy()
-    overlay = Image.new("RGBA", (layout.width, layout.height), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(overlay)
-    is_light = card_mode == "light"
-
-    strings = I18N[layout.lang]
-
-    if layout.num_items == 4:
-        items = strings["sample_items_4"]
-        selected_idx = 2
-    else:
-        pool = strings["sample_items_generic"]
-        items = [pool[i % len(pool)] for i in range(layout.num_items)]
-        selected_idx = min(2, layout.num_items - 1)
-
-    font_item = ImageFont.truetype(str(font_regular), layout.font_item_size)
-    font_selected = ImageFont.truetype(str(font_semibold), layout.font_item_size)
-    font_status = ImageFont.truetype(str(font_regular), layout.font_status_size)
-
-    icon_pad_left = int(round(18 * layout.scale))
-
-    sel_text_color = (11, 12, 20, 255) if is_light else (255, 255, 255, 255)
-    item_text_color = (42, 44, 62, 224) if is_light else (220, 217, 242, 206)
-    status_color = (22, 24, 38, 240) if is_light else (236, 234, 253, 230)
-
-    for idx, (label, icon_name) in enumerate(items):
-        ry = layout.menu_y + idx * (layout.item_h + layout.item_gap)
-        rx = layout.menu_x
-        is_selected = idx == selected_idx
-
-        if is_selected:
-            sel_pill = render_selection_pill(
-                layout.menu_w,
-                layout.item_h,
-                layout.sel_r,
-                scale=layout.scale,
-                mode=card_mode,
-            )
-            overlay.alpha_composite(sel_pill, (rx, ry))
-
-        if icon_name:
-            icon_path = icons_dir / f"{icon_name}.png"
-            if icon_path.is_file():
-                icon = Image.open(icon_path).convert("RGBA")
-                if icon.size != (layout.icon_size, layout.icon_size):
-                    icon = icon.resize(
-                        (layout.icon_size, layout.icon_size),
-                        Image.Resampling.LANCZOS,
-                    )
-
-                if not is_selected:
-                    alpha = icon.getchannel("A").point(lambda p: int(p * 0.84))
-                    icon.putalpha(alpha)
-
-                iy = ry + (layout.item_h - layout.icon_size) // 2
-                overlay.alpha_composite(icon, (rx + icon_pad_left, iy))
-
-        cur_font = font_selected if is_selected else font_item
-        color = sel_text_color if is_selected else item_text_color
-        bbox = cur_font.getbbox(label)
-        th = bbox[3] - bbox[1]
-        tx = rx + icon_pad_left + layout.icon_size + layout.icon_space
-        ty = ry + (layout.item_h - th) / 2.0 - bbox[1]
-        draw.text((tx, ty), label, font=cur_font, fill=color)
-
-    # Centered countdown label inside compact bottom pill
-    status_text = strings["countdown_sample"]
-    s_bbox = font_status.getbbox(status_text)
-    sw = s_bbox[2] - s_bbox[0]
-    sh = s_bbox[3] - s_bbox[1]
-    sx = layout.pill_x + (layout.pill_w - sw) / 2.0 - s_bbox[0]
-    sy = layout.pill_y + (layout.pill_h - sh) / 2.0 - s_bbox[1]
-    draw.text((sx, sy), status_text, font=font_status, fill=status_color)
-
-    # Full-width 3px hairline progress bar flush along the top edge (70% preview)
-    bar_line_h = layout.top_bar_h
-    fill_w = int(round(layout.width * 0.70))
-
-    if top_bar_mode == "light":
-        draw.rectangle((0, 0, layout.width - 1, bar_line_h - 1), fill=(18, 20, 36, 42))
-        draw.rectangle((0, 0, fill_w - 1, bar_line_h - 1), fill=(18, 20, 36, 215))
-        draw.rectangle((0, bar_line_h, fill_w - 1, bar_line_h), fill=(18, 20, 36, 68))
-    else:
-        draw.rectangle((0, 0, layout.width - 1, bar_line_h - 1), fill=(255, 255, 255, 36))
-        draw.rectangle((0, 0, fill_w - 1, bar_line_h - 1), fill=(240, 238, 255, 245))
-        draw.rectangle((0, bar_line_h, fill_w - 1, bar_line_h), fill=(210, 204, 255, 90))
-
-    preview.alpha_composite(overlay)
-
-    return preview
-
-
 def resolve_theme_modes(
     wallpaper_img: Image.Image,
     layout: ThemeLayout,
@@ -434,13 +345,58 @@ def resolve_theme_modes(
     return card_mode, shortcuts_mode, top_mode
 
 
+def print_saved_wallpapers() -> None:
+    """Print the saved wallpaper library table."""
+    entries = list_wallpapers()
+    lib_dir = get_library_dir()
+
+    if not entries:
+        print(f"No saved wallpapers yet ({lib_dir}).")
+        return
+
+    print(f"Saved wallpapers ({lib_dir}):")
+    max_id = max(len(e.get("id", "")) for e in entries)
+
+    for idx, entry in enumerate(entries, start=1):
+        entry_id = entry.get("id", "").ljust(max_id)
+        dims = f"{entry.get('width', '?')}x{entry.get('height', '?')}".ljust(9)
+        theme = entry.get("detected_theme", "?").ljust(5)
+        age = format_relative_time(entry.get("last_used", ""))
+        print(f"  {idx:>2}  {entry_id}  {dims}  {theme}  {age}")
+
+
+def select_wallpaper_source(args: argparse.Namespace) -> Path | None:
+    """Resolve the wallpaper path from CLI arg, interactive picker, or default."""
+    if args.wallpaper is None:
+        entries = list_wallpapers()
+        if entries and sys.stdin.isatty():
+            choice = pick_wallpaper_interactive(entries, DEFAULT_WALLPAPER)
+            if choice is None:
+                return None
+            if choice == DEFAULT_CHOICE:
+                return DEFAULT_WALLPAPER
+            path, _ = resolve_wallpaper(choice)
+            return path
+        return DEFAULT_WALLPAPER
+
+    if args.wallpaper == DEFAULT_CHOICE:
+        return DEFAULT_WALLPAPER
+
+    path, _ = resolve_wallpaper(args.wallpaper)
+    return path
+
+
 def build_theme(args: argparse.Namespace) -> None:
     """Orchestrate full GRUB theme build and optional preview export."""
     width, height = parse_resolution(args.resolution)
-    wallpaper = Path(args.wallpaper).expanduser().resolve()
+    wallpaper = select_wallpaper_source(args)
+
+    if wallpaper is None:
+        print("Cancelled.")
+        return
 
     if not wallpaper.is_file():
-        raise FileNotFoundError(f"Wallpaper não encontrado: {wallpaper}")
+        raise FileNotFoundError(f"Wallpaper not found: {wallpaper}")
 
     out_dir = Path(args.output).expanduser().resolve()
     icons_dir = out_dir / "icons"
@@ -527,66 +483,96 @@ def build_theme(args: argparse.Namespace) -> None:
             top_bar_mode=top_bar_mode,
         )
         preview.convert("RGB").save(preview_path, format="PNG", optimize=True)
-        print(f"Preview gerado: {preview_path}")
+        print(f"Preview generated: {preview_path}")
+
+    # 7. Save wallpaper to local library after a successful build
+    saved_entry = None
+    is_new = False
+    if not args.no_save:
+        saved_entry, is_new = save_wallpaper(wallpaper, card_mode, DEFAULT_WALLPAPER)
 
     print(
-        f"Tema gerado em: {out_dir} "
-        f"({width}x{height}, {args.items} itens, lang={args.lang}, "
+        f"Theme built at: {out_dir} "
+        f"({width}x{height}, {args.items} items, lang={args.lang}, "
         f"theme={args.theme} [card={card_mode}, shortcuts={shortcuts_mode}, bar={top_bar_mode}])"
     )
+
+    if saved_entry is not None and is_new:
+        print(f"Saved wallpaper to library: {saved_entry['id']}")
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Gera um tema GRUB 2 com estética Liquid Glass (estilo iOS 26)."
+        description="Generate a Liquid Glass GRUB 2 theme (iOS 26 style)."
     )
     parser.add_argument(
         "--wallpaper",
-        default=str(DEFAULT_WALLPAPER),
-        help="Caminho da imagem de fundo (default: assets/wallpaper.png).",
+        default=None,
+        help="Image path or saved wallpaper ID (opens interactive picker if omitted and saved wallpapers exist).",
+    )
+    parser.add_argument(
+        "--list-wallpapers",
+        action="store_true",
+        help="List wallpapers saved in the local library and exit.",
+    )
+    parser.add_argument(
+        "--remove-wallpaper",
+        default=None,
+        metavar="ID",
+        help="Remove a saved wallpaper from the local library by ID or index.",
+    )
+    parser.add_argument(
+        "--no-save",
+        action="store_true",
+        help="Do not save the wallpaper to the local library after building.",
+    )
+    parser.add_argument(
+        "--pick-wallpaper",
+        action="store_true",
+        help=argparse.SUPPRESS,
     )
     parser.add_argument(
         "--resolution",
         default="1920x1080",
-        help="Resolução alvo no formato LARGURAxALTURA (default: 1920x1080).",
+        help="Target resolution in WIDTHxHEIGHT format (default: 1920x1080).",
     )
     parser.add_argument(
         "--items",
         type=int,
         default=4,
-        help="Número de itens visíveis no menu para dimensionar o card (default: 4).",
+        help="Number of visible boot menu entries to size the card (default: 4).",
     )
     parser.add_argument(
         "--lang",
         choices=("pt", "en"),
         default="pt",
-        help="Idioma dos textos da tela do GRUB (default: pt).",
+        help="UI language for GRUB screen copy (default: pt).",
     )
     parser.add_argument(
         "--theme",
         choices=("auto", "dark", "light"),
         default="auto",
-        help="Modo de contraste do vidro/texto (default: auto).",
+        help="Glass and text contrast mode (default: auto).",
     )
     parser.add_argument(
         "--output",
         default=str(PROJECT_ROOT / "dist" / "liquid-glass"),
-        help="Diretório de saída do tema (default: dist/liquid-glass).",
+        help="Output theme directory (default: dist/liquid-glass).",
     )
     parser.add_argument(
         "--preview",
         default=None,
-        help="Caminho opcional para salvar uma prévia PNG 1:1 do tema.",
+        help="Optional path to save a 1:1 PNG preview of the theme.",
     )
     parser.add_argument(
         "--font-regular",
         default=None,
-        help="Caminho opcional de arquivo .ttf regular.",
+        help="Optional .ttf font path for static shortcut labels on background.png.",
     )
     parser.add_argument(
         "--font-semibold",
         default=None,
-        help="Caminho opcional de arquivo .ttf semibold/bold.",
+        help="Optional .ttf font path for static header and keycaps on background.png.",
     )
 
     return parser
@@ -595,7 +581,37 @@ def build_parser() -> argparse.ArgumentParser:
 def main() -> None:
     parser = build_parser()
     args = parser.parse_args()
-    build_theme(args)
+
+    try:
+        if args.list_wallpapers:
+            print_saved_wallpapers()
+            return
+
+        if args.remove_wallpaper is not None:
+            removed = remove_wallpaper(args.remove_wallpaper)
+            print(f"Removed saved wallpaper: {removed['id']}")
+            return
+
+        if args.pick_wallpaper:
+            entries = list_wallpapers()
+            if not entries or not sys.stdin.isatty():
+                print(DEFAULT_CHOICE)
+                return
+
+            choice = pick_wallpaper_interactive(entries, DEFAULT_WALLPAPER)
+            if choice is None:
+                sys.exit(130)
+
+            print(choice)
+            return
+
+        build_theme(args)
+    except KeyboardInterrupt:
+        print("\nCancelled.", file=sys.stderr)
+        sys.exit(130)
+    except (FileNotFoundError, ValueError, OSError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        sys.exit(1)
 
 
 if __name__ == "__main__":

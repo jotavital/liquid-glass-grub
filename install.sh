@@ -21,6 +21,9 @@ THEME_MODE="auto"
 THEME_PARENT_DIR=""
 UNINSTALL="false"
 SKIP_BUILD="false"
+LIST_WALLPAPERS="false"
+REMOVE_WALLPAPER=""
+NO_SAVE="false"
 
 # Setup ANSI colors (respect TTY and NO_COLOR)
 if [[ -t 1 && -z "${NO_COLOR:-}" ]]; then
@@ -83,15 +86,18 @@ usage() {
     sudo ./install.sh [options]
 
   ${BOLD}Options:${RESET}
-    ${CYAN}--wallpaper PATH${RESET}   Custom background image ${DIM}(default: assets/wallpaper.png)${RESET}
-    ${CYAN}--resolution WxH${RESET}   Theme resolution & GRUB_GFXMODE ${DIM}(default: 1920x1080)${RESET}
-    ${CYAN}--items N${RESET}          Number of visible menu entries ${DIM}(default: 4)${RESET}
-    ${CYAN}--lang pt|en${RESET}       UI text language ${DIM}(default: pt)${RESET}
-    ${CYAN}--theme MODE${RESET}       Contrast mode: auto, dark, light ${DIM}(default: auto)${RESET}
-    ${CYAN}--theme-dir DIR${RESET}    GRUB themes parent directory ${DIM}(auto-detected)${RESET}
-    ${CYAN}--skip-build${RESET}       Install prebuilt files from dist/liquid-glass
-    ${CYAN}--uninstall${RESET}        Remove theme and clean up /etc/default/grub
-    ${CYAN}-h, --help${RESET}         Show this help message
+    ${CYAN}--wallpaper PATH|ID${RESET}     Image path or saved wallpaper ID
+    ${CYAN}--resolution WxH${RESET}        Theme resolution & GRUB_GFXMODE ${DIM}(default: 1920x1080)${RESET}
+    ${CYAN}--items N${RESET}               Number of visible menu entries ${DIM}(default: 4)${RESET}
+    ${CYAN}--lang pt|en${RESET}            UI text language ${DIM}(default: pt)${RESET}
+    ${CYAN}--theme MODE${RESET}            Contrast mode: auto, dark, light ${DIM}(default: auto)${RESET}
+    ${CYAN}--theme-dir DIR${RESET}         GRUB themes parent directory ${DIM}(auto-detected)${RESET}
+    ${CYAN}--list-wallpapers${RESET}       List saved wallpapers and exit
+    ${CYAN}--remove-wallpaper ID${RESET}   Remove a saved wallpaper by ID or index
+    ${CYAN}--no-save${RESET}               Do not save wallpaper to the local library
+    ${CYAN}--skip-build${RESET}            Install prebuilt files from dist/liquid-glass
+    ${CYAN}--uninstall${RESET}             Remove theme and clean up /etc/default/grub
+    ${CYAN}-h, --help${RESET}              Show this help message
 
   ${BOLD}Example:${RESET}
     sudo ./install.sh --wallpaper ~/Pictures/bg.png --resolution 2560x1440 --items 3 --lang en
@@ -151,6 +157,22 @@ while [[ $# -gt 0 ]]; do
             ;;
         --skip-build)
             SKIP_BUILD="true"
+            shift
+            ;;
+        --list-wallpapers)
+            LIST_WALLPAPERS="true"
+            shift
+            ;;
+        --remove-wallpaper)
+            if [[ $# -lt 2 ]]; then
+                err "Missing value for --remove-wallpaper"
+                exit 1
+            fi
+            REMOVE_WALLPAPER="$2"
+            shift 2
+            ;;
+        --no-save)
+            NO_SAVE="true"
             shift
             ;;
         --uninstall)
@@ -269,12 +291,72 @@ set_grub_var() {
     local key="$1"
     local value="$2"
 
-    if grep -qE "^#?${key}=" "$GRUB_DEFAULT_FILE"; then
-        sed -i "s|^#\?${key}=.*|${key}=${value}|" "$GRUB_DEFAULT_FILE"
-    else
-        echo "${key}=${value}" >> "$GRUB_DEFAULT_FILE"
+    python3 - "$GRUB_DEFAULT_FILE" "$key" "$value" <<'PY'
+import re
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+key, value = sys.argv[2], sys.argv[3]
+lines = path.read_text(encoding="utf-8").splitlines()
+
+active_re = re.compile(rf"^{re.escape(key)}=")
+comment_re = re.compile(rf"^#\s*{re.escape(key)}=")
+
+replaced = False
+for i, line in enumerate(lines):
+    if active_re.match(line):
+        lines[i] = f"{key}={value}"
+        replaced = True
+        break
+
+if not replaced:
+    for i, line in enumerate(lines):
+        if comment_re.match(line):
+            lines[i] = f"{key}={value}"
+            replaced = True
+            break
+
+if not replaced:
+    lines.append(f"{key}={value}")
+
+path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+PY
+}
+
+check_python_deps() {
+    if ! command -v python3 >/dev/null 2>&1; then
+        err "python3 is required to build the theme."
+        exit 1
+    fi
+
+    if ! run_as_user python3 -c "import PIL" >/dev/null 2>&1; then
+        err "Python Pillow (PIL) is not installed."
+        info "Debian / Ubuntu / Zorin: sudo apt install python3-pil"
+        info "Fedora:                  sudo dnf install python3-pillow"
+        info "Arch / CachyOS:          sudo pacman -S python-pillow"
+        printf "\n"
+        exit 1
     fi
 }
+
+run_as_user() {
+    if [[ "$EUID" -eq 0 && -n "${SUDO_USER:-}" ]]; then
+        sudo -u "$SUDO_USER" "$@"
+    else
+        "$@"
+    fi
+}
+
+if [[ "$LIST_WALLPAPERS" == "true" ]]; then
+    run_as_user python3 "${SCRIPT_DIR}/build.py" --list-wallpapers
+    exit 0
+fi
+
+if [[ -n "$REMOVE_WALLPAPER" ]]; then
+    run_as_user python3 "${SCRIPT_DIR}/build.py" --remove-wallpaper "$REMOVE_WALLPAPER"
+    exit 0
+fi
 
 if [[ "$EUID" -ne 0 ]]; then
     print_banner
@@ -331,7 +413,26 @@ if [[ "$UNINSTALL" == "true" ]]; then
 fi
 
 BUILD_DIR="${SCRIPT_DIR}/dist/${THEME_NAME}"
-DISPLAY_WALLPAPER="${WALLPAPER:-assets/wallpaper.png}"
+
+if [[ "$SKIP_BUILD" != "true" ]]; then
+    check_python_deps
+fi
+
+# Interactive arrow-key wallpaper selector when no --wallpaper flag is passed
+if [[ -z "$WALLPAPER" && "$SKIP_BUILD" != "true" && -t 0 ]]; then
+    PICKED=""
+    if ! PICKED="$(run_as_user python3 "${SCRIPT_DIR}/build.py" --pick-wallpaper)"; then
+        printf "\n  ${DIM}Cancelled.${RESET}\n\n"
+        exit 0
+    fi
+    WALLPAPER="$PICKED"
+fi
+
+if [[ "$WALLPAPER" == "__default__" || -z "$WALLPAPER" ]]; then
+    DISPLAY_WALLPAPER="assets/wallpaper.png (default)"
+else
+    DISPLAY_WALLPAPER="$WALLPAPER"
+fi
 
 kv "Resolution" "$RESOLUTION"
 kv "Menu items" "$ITEMS"
@@ -357,12 +458,12 @@ else
         BUILD_CMD+=(--wallpaper "$WALLPAPER")
     fi
 
-    info "Rendering Liquid Glass theme..."
-    if [[ -n "${SUDO_USER:-}" ]]; then
-        sudo -u "$SUDO_USER" "${BUILD_CMD[@]}" | sed "s/^/      ${DIM}/; s/$/${RESET}/"
-    else
-        "${BUILD_CMD[@]}" | sed "s/^/      ${DIM}/; s/$/${RESET}/"
+    if [[ "$NO_SAVE" == "true" ]]; then
+        BUILD_CMD+=(--no-save)
     fi
+
+    info "Rendering Liquid Glass theme..."
+    run_as_user "${BUILD_CMD[@]}" | sed "s/^/      ${DIM}/; s/$/${RESET}/"
 fi
 
 if [[ ! -f "${BUILD_DIR}/theme.txt" ]]; then

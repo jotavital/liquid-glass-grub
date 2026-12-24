@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 I18N: dict[str, dict] = {
@@ -87,6 +88,7 @@ class ThemeLayout:
     icon_size: int
     icon_space: int
     sel_r: int
+    enable_scrollbar: bool
 
     pill_x: int
     pill_y: int
@@ -119,10 +121,10 @@ def compute_layout(
 ) -> ThemeLayout:
     """Compute proportional pixel-exact layout for any resolution and item count."""
     if lang not in I18N:
-        raise ValueError(f"Idioma não suportado: {lang}. Use 'pt' ou 'en'.")
+        raise ValueError(f"Unsupported language: {lang}. Use 'pt' or 'en'.")
 
     if num_items < 1:
-        raise ValueError("--items precisa ser >= 1.")
+        raise ValueError("--items must be >= 1.")
 
     s = height / 1080.0
     sc = lambda v: int(round(v * s))  # noqa: E731
@@ -135,18 +137,43 @@ def compute_layout(
     header_zone = sc(94)
     bottom_pad = sc(28)
 
-    menu_w = card_w - menu_pad_x * 2
-    menu_h = num_items * item_h + (num_items - 1) * item_gap
-    card_h = header_zone + menu_h + bottom_pad
-
     pill_w = min(sc(228), width - sc(120))
     pill_h = sc(52)
     pill_r = pill_h // 2
     card_pill_gap = sc(34)
+    shortcuts_y = height - sc(74)
+
+    # Ensure the combined (card + gap + pill) block never collides with the shortcuts bar
+    top_margin = sc(52)
+    bottom_clearance = sc(26)
+    max_group_h = max(sc(220), shortcuts_y - top_margin - bottom_clearance)
+    fixed_chrome_h = header_zone + bottom_pad + card_pill_gap + pill_h
+    max_menu_h = max(sc(80), max_group_h - fixed_chrome_h)
+
+    menu_h = num_items * item_h + (num_items - 1) * item_gap
+    enable_scrollbar = False
+
+    if menu_h > max_menu_h:
+        min_item_h = max(36, sc(44))
+        min_item_gap = max(4, sc(6))
+        shrink_ratio = max_menu_h / menu_h
+        item_h = max(min_item_h, int(math.floor(item_h * shrink_ratio)))
+        item_gap = max(min_item_gap, int(math.floor(item_gap * shrink_ratio)))
+        menu_h = num_items * item_h + (num_items - 1) * item_gap
+
+        if menu_h > max_menu_h:
+            visible_rows = max(1, (max_menu_h + item_gap) // (item_h + item_gap))
+            menu_h = visible_rows * item_h + (visible_rows - 1) * item_gap
+            enable_scrollbar = True
+
+    menu_w = card_w - menu_pad_x * 2
+    card_h = header_zone + menu_h + bottom_pad
 
     # Center the combined (card + gap + pill) block slightly above mathematical center
     group_h = card_h + card_pill_gap + pill_h
-    card_y = max(sc(60), (height - group_h) // 2 - sc(12))
+    ideal_y = (height - group_h) // 2 - sc(12)
+    max_card_y = shortcuts_y - bottom_clearance - group_h
+    card_y = max(top_margin, min(ideal_y, max_card_y))
     card_x = (width - card_w) // 2
 
     header_y = card_y + sc(32)
@@ -156,9 +183,9 @@ def compute_layout(
     menu_x = card_x + menu_pad_x
     menu_y = card_y + header_zone
 
-    icon_size = max(16, sc(30))
+    icon_size = max(16, min(sc(30), item_h - sc(16)))
     icon_space = sc(20)
-    sel_r = sc(20)
+    sel_r = min(sc(20), item_h // 2)
 
     pill_x = (width - pill_w) // 2
     pill_y = card_y + card_h + card_pill_gap
@@ -172,8 +199,6 @@ def compute_layout(
     # Full-width hairline progress bar at top edge (padded to GRUB 2's 24px min-height)
     top_bar_h = max(3, sc(3))
     top_bar_box_h = max(24, sc(24))
-
-    shortcuts_y = height - sc(74)
 
     return ThemeLayout(
         width=width,
@@ -198,6 +223,7 @@ def compute_layout(
         icon_size=icon_size,
         icon_space=icon_space,
         sel_r=sel_r,
+        enable_scrollbar=enable_scrollbar,
         pill_x=pill_x,
         pill_y=pill_y,
         pill_w=pill_w,
@@ -270,7 +296,7 @@ terminal-border: "0"
     icon_height = {layout.icon_size}
     item_icon_space = {layout.icon_space}
     selected_item_pixmap_style = "select_bkg_*.png"
-    scrollbar = false
+    scrollbar = {"true" if layout.enable_scrollbar else "false"}
 }}
 
 # Dynamic countdown label inside compact bottom Liquid Glass pill

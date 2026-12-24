@@ -74,15 +74,33 @@ python3 build.py \
 
 | Flag | Padrão | Descrição |
 | --- | --- | --- |
-| `--wallpaper` | `assets/wallpaper.png` | Imagem de fundo (recortada automaticamente para a proporção da tela) |
+| `--wallpaper` | auto / preset | Caminho de imagem ou ID salvo na biblioteca (abre seletor interativo `↑`/`↓` se omitido) |
 | `--resolution` | `1920x1080` | Resolução nativa do monitor (`LARGURAxALTURA`) |
 | `--items` | `4` | Quantidade de itens no menu (ajusta a altura do card de vidro) |
 | `--lang` | `pt` | Idioma dos textos da tela (`pt` ou `en`) |
 | `--theme` | `auto` | Modo de contraste (`auto` detecta pela luminância do wallpaper, ou force `dark` / `light`) |
+| `--list-wallpapers` | — | Lista os wallpapers salvos na biblioteca local e sai |
+| `--remove-wallpaper` | — | Remove um wallpaper salvo por ID ou índice |
+| `--no-save` | — | Não salva o wallpaper usado na biblioteca local |
 | `--font-regular` | auto | Arquivo `.ttf` personalizado para os rótulos estáticos dos atalhos no `background.png` (`build.py`) |
 | `--font-semibold` | auto | Arquivo `.ttf` personalizado para o cabeçalho e teclas estáticas no `background.png` (`build.py`) |
 | `--preview` | — | Salva uma imagem PNG fiel 1:1 antes de instalar (`build.py`) |
 | `--skip-build` | — | Instala diretamente o conteúdo já gerado em `dist/liquid-glass` (`install.sh`) |
+
+## Biblioteca de Wallpapers Salvos
+
+Todo wallpaper personalizado que compila com sucesso é salvo automaticamente em `~/.local/share/liquid-glass-grub/wallpapers/` (deduplicado por SHA-256, fora do Git). Ao rodar `sudo ./install.sh` ou `python3 build.py` sem `--wallpaper`, abre um menu interativo com setas (`↑`/`↓`) para escolher qualquer wallpaper já usado, mesmo que você tenha apagado o arquivo original.
+
+```bash
+# Listar wallpapers salvos
+./install.sh --list-wallpapers
+
+# Reconstruir usando um ID salvo (ou índice)
+sudo ./install.sh --wallpaper sunset-ridge-8b2f10
+
+# Remover um wallpaper salvo
+./install.sh --remove-wallpaper sunset-ridge-8b2f10
+```
 
 ## Instalar com agente de IA (Claude Code, Antigravity/AGY, Codex)
 
